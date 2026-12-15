@@ -85,9 +85,13 @@ export function isOfferId(id: unknown): id is OfferId {
  * Prices always come from OFFERS on the server, never from the browser. Monthly price is a
  * subscription; setupPrice is a one-time line on the first invoice.
  */
-export function offerCheckoutParams(offerId: OfferId, opts: { siteUrl: string; business?: string; email?: string }) {
+export function offerCheckoutParams(
+  offerId: OfferId,
+  opts: { siteUrl: string; business?: string; email?: string; source?: "free-audit" | "landing"; userId?: string }
+) {
   const o = OFFERS[offerId];
   const business = (opts.business || "").slice(0, 120);
+  const source = opts.source === "landing" ? "landing" : "free-audit";
   const line_items: Array<Record<string, unknown>> = [{
     quantity: 1,
     price_data: {
@@ -103,13 +107,14 @@ export function offerCheckoutParams(offerId: OfferId, opts: { siteUrl: string; b
       price_data: { currency: "usd", unit_amount: o.setupPrice * 100, product_data: { name: `${o.name}: one-time setup` } },
     });
   }
-  const metadata = { source: "free-audit", offerId, business };
+  const metadata: Record<string, string> = { source, offerId, business };
+  if (opts.userId) metadata.userId = opts.userId;
   return {
     mode: "subscription" as const,
     line_items,
     customer_email: opts.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(opts.email) ? opts.email : undefined,
-    success_url: `${opts.siteUrl}/free-audit?paid=1&offer=${offerId}`,
-    cancel_url: `${opts.siteUrl}/free-audit?canceled=1`,
+    success_url: `${opts.siteUrl}/dashboard?paid=1&offer=${offerId}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: source === "landing" ? `${opts.siteUrl}/?canceled=1#plans` : `${opts.siteUrl}/free-audit?canceled=1`,
     allow_promotion_codes: true,
     metadata,
     subscription_data: { metadata },

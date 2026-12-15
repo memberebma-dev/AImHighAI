@@ -3,14 +3,81 @@ import { Hono } from 'hono';
 import { serverDb } from "./lib/db.js";
 import { createAndFinalizeInvoice } from './lib/stripeInvoice.js';
 import { trackAffiliateConversion } from './routes/affiliates.js';
-import { requireUserId, requireOwner } from './lib/auth.js';
+import { requireUserId, requireUser, optionalUserId, isOwnerEmail, requireOwner } from './lib/auth.js';
 import { isOfferId, offerCheckoutParams } from './lib/offers.js';
+import { getTierEntitlements } from '../shared/tiers.js';
 import { sendEmail, SITE_URL } from './lib/email.js';
 
 const stripeApp = new Hono<{ Bindings: Record<string, string> }>();
 
 const getStripe = (env: Record<string, string>) =>
   new Stripe(env.STRIPE_SECRET_KEY);
+
+async function upsertSubscriber(
+  blink: ReturnType<typeof serverDb>,
+  data: {
+    userId: string;
+    email: string;
+    stripeCustomerId: string;
+    stripeSubscriptionId: string;
+    offerId?: string | null;
+    status: string;
+  }
+) {
+  const email = (data.email || '').trim().toLowerCase();
+  if (data.stripeSubscriptionId) {
+    const existing = await blink.db.subscribers.list({
+      where: { stripeSubscriptionId: data.stripeSubscriptionId },
+      limit: 1,
+    }) as any[];
+    if (existing[0]) {
+      const patch: Record<string, unknown> = {
+        status: data.status,
+        email: email || existing[0].email,
+        stripeCustomerId: data.stripeCustomerId || existing[0].stripeCustomerId,
+      };
+      if (data.userId && !existing[0].userId) patch.userId = data.userId;
+      if (data.offerId) patch.offerId = data.offerId;
+      return blink.db.subscribers.update(existing[0].id, patch);
+    }
+  }
+  return blink.db.subscribers.create({
+    id: crypto.randomUUID(),
+    userId: data.userId,
+    email,
+    stripeCustomerId: data.stripeCustomerId,
+    stripeSubscriptionId: data.stripeSubscriptionId,
+    offerId: data.offerId || null,
+    status: data.status,
+  });
+}
+
+/** Resolves a verified user's active tier entitlements (and links an unclaimed email row if present). */
+export async function resolveUserEntitlements(
+  env: Record<string, string>,
+  user: { id: string; email: string }
+) {
+  if (isOwnerEmail(user.email)) {
+    return { ...getTierEntitlements(null, { isOwner: true }), isOwner: true, offerId: null as string | null, status: 'active' };
+  }
+  const blink = serverDb(env);
+  const rows = await blink.db.subscribers.list({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, limit: 10 }) as any[];
+  let active = rows.find(r => r.status === 'active' || r.status === 'trialing') || rows[0];
+  const normEmail = (user.email || '').trim().toLowerCase();
+  if (!active && normEmail) {
+    const byEmail = await blink.db.subscribers.list({ where: { email: normEmail }, orderBy: { createdAt: 'desc' }, limit: 10 }) as any[];
+    const unclaimed = byEmail.find(r => !r.userId && (r.status === 'active' || r.status === 'trialing'));
+    if (unclaimed) {
+      active = await blink.db.subscribers.update(unclaimed.id, { userId: user.id });
+    }
+  }
+  return {
+    ...getTierEntitlements(active?.offerId, { status: active?.status }),
+    isOwner: false,
+    offerId: (active?.offerId as string | null) || null,
+    status: (active?.status as string) || 'none',
+  };
+}
 
 // Dedicated status check — separate from /products-with-prices, which depends
 // on the account actually having Products configured AND the key having
@@ -120,7 +187,7 @@ stripeApp.post('/create-checkout-session', async (c) => {
   }
 });
 
-// Public: a logged-out prospect buys the offer their free audit recommended.
+// Public: a visitor (logged-out or signed-in) buys an offer from Landing or Free Audit.
 // Only an offer id comes from the browser; price and product come from OFFERS on the server.
 stripeApp.post('/offer-checkout', async (c) => {
   const env = c.env as Record<string, string>;
@@ -130,16 +197,83 @@ stripeApp.post('/offer-checkout', async (c) => {
   if (!isOfferId(body?.offerId)) return c.json({ error: 'Unknown plan.' }, 400);
   try {
     const stripe = getStripe(env);
+    const userId = await optionalUserId(env, c.req.header('Authorization') || null);
     const params = offerCheckoutParams(body.offerId, {
       siteUrl: (env.PUBLIC_APP_URL || SITE_URL).replace(/\/$/, ''),
       business: typeof body.business === 'string' ? body.business : '',
       email: typeof body.email === 'string' ? body.email : '',
+      source: body.source === 'landing' ? 'landing' : 'free-audit',
+      userId,
     });
     const session = await stripe.checkout.sessions.create(params as Stripe.Checkout.SessionCreateParams);
     return c.json({ url: session.url });
   } catch (error: any) {
     console.error('offer-checkout failed:', error?.message);
     return c.json({ error: 'Checkout is not available right now.' }, 502);
+  }
+});
+
+// Authenticated: reconcile a completed Stripe Checkout session on /dashboard so a buyer
+// who checked out before signing in unlocks their purchased tier immediately.
+stripeApp.post('/claim-checkout', async (c) => {
+  const env = c.env as Record<string, string>;
+  let user: { id: string; email: string };
+  try {
+    user = await requireUser(env, c.req.header('Authorization') || null);
+  } catch (e: any) {
+    return c.json({ error: e.message }, 401);
+  }
+  if (!env.STRIPE_SECRET_KEY) return c.json({ error: 'Stripe is not configured.' }, 503);
+  const body = await c.req.json().catch(() => ({} as any));
+  const sessionId = typeof body?.sessionId === 'string' ? body.sessionId.trim() : '';
+  if (!sessionId.startsWith('cs_')) return c.json({ error: 'Invalid checkout session.' }, 400);
+
+  try {
+    const stripe = getStripe(env);
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
+      return c.json({ error: 'Checkout session is not paid yet.' }, 400);
+    }
+    if (session.metadata?.userId && session.metadata.userId !== user.id) {
+      return c.json({ error: 'This checkout session belongs to another account.' }, 403);
+    }
+    const blink = serverDb(env);
+    const stripeSubscriptionId = String(session.subscription || '');
+    if (stripeSubscriptionId) {
+      const existing = await blink.db.subscribers.list({ where: { stripeSubscriptionId }, limit: 1 }) as any[];
+      if (existing[0]?.userId && existing[0].userId !== user.id) {
+        return c.json({ error: 'This subscription is already linked to another account.' }, 403);
+      }
+    }
+    const offerId = isOfferId(session.metadata?.offerId) ? session.metadata!.offerId : null;
+    await upsertSubscriber(blink, {
+      userId: user.id,
+      email: session.customer_details?.email || session.customer_email || user.email,
+      stripeCustomerId: String(session.customer || ''),
+      stripeSubscriptionId,
+      offerId,
+      status: 'active',
+    });
+    return c.json({ claimed: true, ...getTierEntitlements(offerId, { status: 'active' }), offerId, status: 'active' });
+  } catch (error: any) {
+    console.error('claim-checkout failed:', error?.message);
+    return c.json({ error: error?.message || 'Could not verify checkout session.' }, 400);
+  }
+});
+
+// Authenticated: returns only the calling user's own tier entitlements (never other tenants').
+stripeApp.get('/entitlements', async (c) => {
+  const env = c.env as Record<string, string>;
+  let user: { id: string; email: string };
+  try {
+    user = await requireUser(env, c.req.header('Authorization') || null);
+  } catch (e: any) {
+    return c.json({ error: e.message }, 401);
+  }
+  try {
+    return c.json(await resolveUserEntitlements(env, user));
+  } catch (error: any) {
+    return c.json({ error: error.message }, 500);
   }
 });
 
@@ -244,20 +378,30 @@ stripeApp.post('/webhook', async (c) => {
       // (stamped in /create-checkout-session, verified server-side, never trusted
       // from client input directly).
       const session = event.data.object as Stripe.Checkout.Session;
-      if (session.metadata?.source === 'free-audit') {
-        // A prospect bought from the free audit: no tenant account, so tell the owner.
+      const offerId = isOfferId(session.metadata?.offerId) ? session.metadata!.offerId : null;
+      const source = session.metadata?.source;
+      if (source === 'free-audit' || source === 'landing') {
         const who = session.customer_details?.email || session.customer_email || 'unknown email';
         await sendEmail(env, env.OWNER_EMAIL || 'memberebma@gmail.com',
-          `New sale: ${session.metadata.offerId} for ${session.metadata.business || who}`,
-          `<p>A free-audit prospect just paid.</p><p>Plan: <b>${session.metadata.offerId}</b><br>Business: ${(session.metadata.business || '').replace(/[<>&]/g, '')}<br>Email: ${who.replace(/[<>&]/g, '')}<br>Amount: $${((session.amount_total || 0) / 100).toFixed(2)}</p><p>Stripe customer: ${session.customer || ''}</p>`);
-      } else if (session.mode === 'subscription') {
+          `New sale: ${session.metadata?.offerId || 'plan'} for ${session.metadata?.business || who}`,
+          `<p>A ${source} customer just paid.</p><p>Plan: <b>${session.metadata?.offerId || ''}</b><br>Business: ${(session.metadata?.business || '').replace(/[<>&]/g, '')}<br>Email: ${who.replace(/[<>&]/g, '')}<br>Amount: $${((session.amount_total || 0) / 100).toFixed(2)}</p><p>Stripe customer: ${session.customer || ''}</p>`);
         const blink = serverDb(env);
-        await blink.db.subscribers.create({
-          id: crypto.randomUUID(),
+        await upsertSubscriber(blink, {
           userId: session.metadata?.userId || '',
           email: session.customer_details?.email || session.customer_email || '',
           stripeCustomerId: String(session.customer || ''),
           stripeSubscriptionId: String(session.subscription || ''),
+          offerId,
+          status: 'active',
+        });
+      } else if (session.mode === 'subscription') {
+        const blink = serverDb(env);
+        await upsertSubscriber(blink, {
+          userId: session.metadata?.userId || '',
+          email: session.customer_details?.email || session.customer_email || '',
+          stripeCustomerId: String(session.customer || ''),
+          stripeSubscriptionId: String(session.subscription || ''),
+          offerId,
           status: 'active',
         });
       }

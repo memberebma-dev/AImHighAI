@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/blink'
-import { readAuthRedirect } from '@/lib/authRedirect'
+import { readAuthRedirect, buildAuthRedirectUrl } from '@/lib/authRedirect'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 
 type Mode = 'signin' | 'signup' | 'link' | 'forgot'
 
 const input = 'w-full h-12 rounded-md bg-slate-900 border border-slate-700 px-4 text-white'
-const redirectTo = () => window.location.origin
+const redirectTo = () => buildAuthRedirectUrl(window.location.origin, window.location.search)
 
 /** Sign in with password, create an account, Google, or an emailed link. */
 export function LoginForm() {

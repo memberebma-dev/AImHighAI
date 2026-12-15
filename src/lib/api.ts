@@ -31,3 +31,19 @@ export function getAssetPreviewUrl(asset: { leadId: string; type: 'audit_report'
   const path = asset.type === 'audit_report' ? 'audit' : 'site'
   return `${BACKEND_URL}/preview/${path}/${asset.leadId}`
 }
+
+/** Starts a Stripe Checkout session for one of the 4 OFFERS and returns the redirect URL. */
+export async function startOfferCheckout(
+  offerId: 'missed_call' | 'review_growth' | 'site_build' | 'local_seo'
+): Promise<string> {
+  const res = await authedFetch(`${BACKEND_URL}/stripe/offer-checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ offerId, source: 'landing' }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data.url) {
+    throw new Error(data.error || 'Checkout is not available right now.')
+  }
+  return data.url
+}

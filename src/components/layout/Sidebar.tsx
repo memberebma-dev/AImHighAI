@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useLeads, useAgentRuns } from '@/store/pipeline-store';
+import { useLeads, useAgentRuns, useEntitlements } from '@/store/pipeline-store';
 import { useBlinkAuth } from '@/lib/auth-context';
 import { isPlatformOwner } from '@/lib/auth';
-import { 
-  LayoutDashboard, 
-  Users, 
-  BarChart3, 
-  Sparkles, 
-  Send, 
-  Receipt, 
-  ScrollText, 
-  Settings, 
-  Zap, 
-  ChevronLeft, 
+import {
+  LayoutDashboard,
+  Users,
+  BarChart3,
+  Sparkles,
+  Send,
+  Receipt,
+  ScrollText,
+  Settings,
+  Zap,
+  ChevronLeft,
   ChevronRight,
   Search,
   TrendingUp,
   UserCheck,
-  Bell
+  Bell,
+  Lock
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -46,9 +47,18 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const { data: leads } = useLeads();
   const { data: agentRuns } = useAgentRuns();
+  const { data: entitlements } = useEntitlements();
   const { user } = useBlinkAuth();
   const isOwner = isPlatformOwner(user?.email);
   const visibleNavItems = navItems.filter(item => !item.ownerOnly || isOwner);
+  const isNavLocked = (id: string) => {
+    if (!entitlements) return false;
+    if (id === 'outreach') return !entitlements.canUseOutreach;
+    if (id === 'analytics') return !entitlements.canUseAnalytics;
+    if (id === 'invoices' || id === 'reminders') return !entitlements.canUseInvoicing;
+    if (id === 'leads' || id === 'scores' || id === 'assets') return !entitlements.canRunPipeline;
+    return false;
+  };
   const activeLeadCount = leads?.filter(l => l.status !== 'client' && l.status !== 'lost').length ?? 0;
   const isRunning = agentRuns?.some(run => run.status === 'running');
 
@@ -83,21 +93,25 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
 
       {/* Navigation */}
       <nav className="p-3 space-y-1">
-        {visibleNavItems.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => onViewChange(item.id)}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
-              activeView === item.id
-                ? "bg-teal-500/10 text-teal-400 border-l-2 border-teal-400"
-                : "text-slate-400 hover:text-white hover:bg-slate-800"
-            )}
-          >
-            <item.icon className={cn("w-5 h-5 flex-shrink-0", activeView === item.id && "text-teal-400")} />
-            {!collapsed && <span className="text-sm font-medium">{item.label}</span>}
-          </button>
-        ))}
+        {visibleNavItems.map((item) => {
+          const locked = isNavLocked(item.id);
+          return (
+            <button
+              key={item.id}
+              onClick={() => onViewChange(item.id)}
+              className={cn(
+                "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200",
+                activeView === item.id
+                  ? "bg-teal-500/10 text-teal-400 border-l-2 border-teal-400"
+                  : "text-slate-400 hover:text-white hover:bg-slate-800"
+              )}
+            >
+              <item.icon className={cn("w-5 h-5 flex-shrink-0", activeView === item.id && "text-teal-400")} />
+              {!collapsed && <span className="text-sm font-medium flex-1 text-left">{item.label}</span>}
+              {!collapsed && locked && <Lock className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Compliance Links */}
@@ -130,7 +144,9 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-xs font-medium text-amber-400">{isRunning ? 'AI Active' : 'AI Idle'}</p>
+              <p className="text-xs font-medium text-amber-400">
+                {isRunning ? 'AI Active' : 'AI Idle'} · {entitlements?.label || 'Free'}
+              </p>
               <p className="text-xs text-slate-500 truncate">
                 {activeLeadCount > 0 ? `Tracking ${activeLeadCount} active lead${activeLeadCount === 1 ? '' : 's'}` : 'No active leads yet'}
               </p>

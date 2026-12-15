@@ -19,3 +19,17 @@ export function readAuthRedirect(hash: string, search = ''): AuthRedirect {
   else if (desc || raw) error = (desc || raw || '').replace(/\+/g, ' ')
   return { error, recovery: params.get('type') === 'recovery' }
 }
+
+const PRESERVED_PARAMS = ['paid', 'offer', 'session_id'] as const
+
+/** Builds the Supabase OAuth/magic-link redirect URL so users land on /dashboard and keep pending checkout params. */
+export function buildAuthRedirectUrl(origin: string, search = ''): string {
+  const incoming = new URLSearchParams(search.replace(/^\?/, ''))
+  const kept = new URLSearchParams()
+  for (const k of PRESERVED_PARAMS) {
+    const v = incoming.get(k)
+    if (v) kept.set(k, v)
+  }
+  const qs = kept.toString()
+  return `${origin.replace(/\/$/, '')}/dashboard${qs ? `?${qs}` : ''}`
+}

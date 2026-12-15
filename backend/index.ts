@@ -4,7 +4,10 @@ import { serverDb } from "./lib/db.js";
 import { runOrchestration } from "./routes/orchestrator.js";
 import { generateAIContent } from "./lib/ai.js";
 import { sendEmail, buildOutreachEmail } from "./lib/email.js";
-import { requireUserId } from "./lib/auth.js";
+import { requireUser } from "./lib/auth.js";
+import stripeApp, { resolveUserEntitlements } from "./stripe.js";
+import healthApp from "./routes/health.js";
+import { optinApp } from "./routes/optin.js";
 import analyticsApp from "./routes/analytics.js";
 import affiliatesApp from "./routes/affiliates.js";
 import remindersApp from "./routes/reminders.js";
@@ -17,9 +20,9 @@ app.use("*", cors());
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 app.all("/orchestrator", async (c) => {
   const env = c.env as Record<string, string>;
-  let userId: string;
+  let user: { id: string; email: string };
   try {
-    userId = await requireUserId(env, c.req.header("Authorization") || null);
+    user = await requireUser(env, c.req.header("Authorization") || null);
   } catch (e: any) {
     return c.json({ success: false, error: e.message }, 401);
   }
@@ -31,7 +34,15 @@ app.all("/orchestrator", async (c) => {
     return c.json({ success: false, error: `Invalid request body: ${e.message}` }, 400);
   }
 
-  const run = runOrchestration(env, userId, body).catch(console.error);
+  const entitlements = await resolveUserEntitlements(env, user);
+  if (!entitlements.canRunPipeline) {
+    return c.json({ success: false, error: "An active paid plan is required to run the pipeline." }, 403);
+  }
+  if (body?.agentName === "Outreach" && !entitlements.canUseOutreach) {
+    return c.json({ success: false, error: "Outreach requires the Review Growth, Missed-Call Text-Back, or Local SEO plan." }, 403);
+  }
+
+  const run = runOrchestration(env, user.id, body, { canUseOutreach: entitlements.canUseOutreach }).catch(console.error);
   // waitUntil keeps the run alive past this response on runtimes that support it.
   // Guard it — if executionCtx isn't populated by the host runtime, don't let that
   // throw and fail the whole request; the promise still runs regardless.
@@ -46,12 +57,17 @@ app.all("/orchestrator", async (c) => {
 // ─── Smart Follow-up ──────────────────────────────────────────────────────────
 app.post("/smart-followup", async (c) => {
   const env = c.env as Record<string, string>;
-  let userId: string;
+  let user: { id: string; email: string };
   try {
-    userId = await requireUserId(env, c.req.header("Authorization") || null);
+    user = await requireUser(env, c.req.header("Authorization") || null);
   } catch (e: any) {
     return c.json({ error: e.message }, 401);
   }
+  const entitlements = await resolveUserEntitlements(env, user);
+  if (!entitlements.canUseOutreach) {
+    return c.json({ error: "Smart follow-up requires the Review Growth, Missed-Call Text-Back, or Local SEO plan." }, 403);
+  }
+  const userId = user.id;
   const blink = serverDb(env);
   const body = await c.req.json().catch(() => ({} as any));
   const windowHours = Number(body?.windowHours) > 0 ? Number(body.windowHours) : 24;
@@ -107,9 +123,6 @@ app.route("/reminders", remindersApp);
 app.route("/webhooks/email", emailWebhookApp);
 app.route("/preview", previewApp);
 
-import stripeApp from "./stripe.js";
-import healthApp from "./routes/health.js";
-import { optinApp } from "./routes/optin.js";
 app.route("/stripe", stripeApp);
 app.route("/health", healthApp);
 app.route("/optin", optinApp);

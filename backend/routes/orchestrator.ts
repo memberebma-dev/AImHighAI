@@ -12,7 +12,8 @@ import { BATCH_LIMIT, DEFAULT_DISCOUNT_PCT, MAX_COMPETITORS, cityFromAddress, pi
 export async function runOrchestration(
   env: Record<string, string>,
   userId: string,
-  body: { runId: string; agentName: string; leadId?: string; niche?: string; location?: string; amount?: number; threshold?: number; discountPct?: number }
+  body: { runId: string; agentName: string; leadId?: string; niche?: string; location?: string; amount?: number; threshold?: number; discountPct?: number },
+  opts?: { canUseOutreach?: boolean }
 ) {
   const blink = serverDb(env);
   const mapsKey = env.GOOGLE_MAPS_API_KEY || "";
@@ -253,7 +254,7 @@ export async function runOrchestration(
     if (agentName === "Full Pipeline" || agentName === "Coordinator") {
       const niche = body.niche || "plumber";
       const location = body.location || "Southern California";
-      await runFullPipeline(blink, userId, updateRun, env, mapsKey, niche, location, growthPackagePrice, hasEmailProvider);
+      await runFullPipeline(blink, userId, updateRun, env, mapsKey, niche, location, growthPackagePrice, hasEmailProvider, opts?.canUseOutreach ?? true);
       return;
     }
 
@@ -555,7 +556,7 @@ Return JSON matching exactly this schema:
   };
 }
 
-async function runFullPipeline(blink: any, userId: string, updateRun: Function, env: Record<string, string>, mapsKey: string, niche: string, location: string, growthPackagePrice: number, hasEmailProvider: boolean) {
+async function runFullPipeline(blink: any, userId: string, updateRun: Function, env: Record<string, string>, mapsKey: string, niche: string, location: string, growthPackagePrice: number, hasEmailProvider: boolean, canUseOutreach = true) {
   // Stage 1: Discovery (Maps → AI fallback)
   await updateRun("running", 8, `Stage 1: Searching "${niche}" in "${location}"...`);
   const excludeNames = await fetchExistingCompanyNames(blink, userId);
@@ -598,23 +599,28 @@ async function runFullPipeline(blink: any, userId: string, updateRun: Function, 
     await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "custom_website", hostedUrl: `${BACKEND_URL}/preview/site/${lead.id}`, content: site });
     await blink.db.leads.update(lead.id, { status: "audited" });
   }
-  await updateRun("running", 68, "Stage 4: Creating outreach sequences (consented leads only)...");
-  // Stage 4: Outreach — freshly discovered leads default to consentObtained: 0, so
-  // this stage only sends for leads a human has already verified via the Leads page.
-  // Un-consented leads stay at "audited" so they show up for manual review/verification.
   let outreachSent = 0, outreachSkipped = 0;
-  for (const lead of newLeads) {
-    const freshLead = (await blink.db.leads.list({ where: { id: lead.id, userId }, limit: 1 }) as any[])[0];
-    if (!freshLead?.consentObtained) { outreachSkipped++; continue; }
-    const seqId = crypto.randomUUID();
-    const emailBody = await generateAIContent(env, `Write a 4-sentence cold outreach email for ${lead.companyName} (${niche} in ${lead.address || location}). ${offerLine(lead)} Mention you put together a free preview/audit for them, offer a no-pressure look, end with a yes/no question. Conversational, not salesy.`);
-    await blink.db.outreachSequences.create({ id: seqId, userId, leadId: lead.id, step: 1, status: "sent", emailSentAt: new Date().toISOString(), lastSentAt: new Date().toISOString(), lastEmailBody: emailBody });
-    await blink.db.outreachAnalytics.create({ id: crypto.randomUUID(), userId, sequenceId: seqId, leadId: lead.id, step: 1, eventType: "sent", metadata: JSON.stringify({ automated: true }) });
-    if (freshLead.contactEmail && hasEmailProvider) {
-      await sendEmail(env, freshLead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(freshLead.contactName, lead.companyName, emailBody));
+  if (!canUseOutreach) {
+    await updateRun("running", 68, "Stage 4: Outreach skipped (upgrade to Review Growth+ to unlock outreach)...");
+    outreachSkipped = newLeads.length;
+  } else {
+    await updateRun("running", 68, "Stage 4: Creating outreach sequences (consented leads only)...");
+    // Stage 4: Outreach — freshly discovered leads default to consentObtained: 0, so
+    // this stage only sends for leads a human has already verified via the Leads page.
+    // Un-consented leads stay at "audited" so they show up for manual review/verification.
+    for (const lead of newLeads) {
+      const freshLead = (await blink.db.leads.list({ where: { id: lead.id, userId }, limit: 1 }) as any[])[0];
+      if (!freshLead?.consentObtained) { outreachSkipped++; continue; }
+      const seqId = crypto.randomUUID();
+      const emailBody = await generateAIContent(env, `Write a 4-sentence cold outreach email for ${lead.companyName} (${niche} in ${lead.address || location}). ${offerLine(lead)} Mention you put together a free preview/audit for them, offer a no-pressure look, end with a yes/no question. Conversational, not salesy.`);
+      await blink.db.outreachSequences.create({ id: seqId, userId, leadId: lead.id, step: 1, status: "sent", emailSentAt: new Date().toISOString(), lastSentAt: new Date().toISOString(), lastEmailBody: emailBody });
+      await blink.db.outreachAnalytics.create({ id: crypto.randomUUID(), userId, sequenceId: seqId, leadId: lead.id, step: 1, eventType: "sent", metadata: JSON.stringify({ automated: true }) });
+      if (freshLead.contactEmail && hasEmailProvider) {
+        await sendEmail(env, freshLead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(freshLead.contactName, lead.companyName, emailBody));
+      }
+      await blink.db.leads.update(lead.id, { status: "outreach_sent" });
+      outreachSent++;
     }
-    await blink.db.leads.update(lead.id, { status: "outreach_sent" });
-    outreachSent++;
   }
   await updateRun("running", 85, "Stage 5: Qualifying Agent reviewing...");
   // Stage 5: Qualify high-scorers

@@ -3,17 +3,17 @@
  * Provides high-level overview of the acquisition pipeline
  */
 
-import { TrendingUp, Users, DollarSign, ArrowUpRight, Play, Clock, CheckCircle2, Target, Sparkles, Loader2, Search as SearchIcon, Receipt, RefreshCw, Send, Flame } from 'lucide-react';
-import { Header } from '@/components/layout/Header';
+import { TrendingUp, Users, DollarSign, ArrowUpRight, Play, Clock, CheckCircle2, Target, Sparkles, Loader2, Search as SearchIcon, Receipt, RefreshCw, Send, Flame, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { usePipelineStats, usePipelineStages, useActivity, useStartAgent, useStopAgent, useAgentRuns } from '@/store/pipeline-store';
+import { usePipelineStats, usePipelineStages, useActivity, useStartAgent, useStopAgent, useAgentRuns, useEntitlements } from '@/store/pipeline-store';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { loadPipelineConfig } from '@/lib/pipelineConfig';
+import { startOfferCheckout } from '@/lib/api';
 
 interface StatsCardProps {
   title: string;
@@ -75,8 +75,22 @@ export function PipelineDashboard({ onNavigate }: { onNavigate: (view: string) =
   const { stages, isLoading: stagesLoading } = usePipelineStages();
   const { data: activity, isLoading: activityLoading, refetch: refetchActivity } = useActivity();
   const { data: agentRuns, refetch: refetchRuns } = useAgentRuns();
+  const { data: entitlements, isLoading: entitlementsLoading } = useEntitlements();
+  const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
   const startAgent = useStartAgent();
   const stopAgent = useStopAgent();
+  const canRunPipeline = entitlements?.canRunPipeline ?? false;
+  const canUseOutreach = entitlements?.canUseOutreach ?? false;
+
+  const handleQuickUpgrade = async (offerId: 'missed_call' | 'review_growth' | 'site_build' | 'local_seo') => {
+    setUpgradingPlan(offerId);
+    try {
+      window.location.href = await startOfferCheckout(offerId);
+    } catch (err: any) {
+      toast.error(err?.message || 'Checkout unavailable');
+      setUpgradingPlan(null);
+    }
+  };
 
   // Auto-refresh logic (20s)
   useEffect(() => {
@@ -115,22 +129,62 @@ export function PipelineDashboard({ onNavigate }: { onNavigate: (view: string) =
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight italic">AImHighAI Pipeline</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-white tracking-tight italic">AImHighAI Pipeline</h1>
+            {entitlements && (
+              <Badge className={canRunPipeline ? 'bg-teal-500/15 text-teal-300 border-teal-500/30' : 'bg-slate-800 text-slate-400 border-slate-700'}>
+                {entitlements.label}
+              </Badge>
+            )}
+          </div>
           <p className="text-sm text-slate-400 mt-1">Autonomous Acquisition & Passive Revenue Engine for Digital Services</p>
         </div>
         <div className="flex items-center gap-2">
           <Button
             className={activeRun ? "bg-red-600 hover:bg-red-500 gap-2" : "bg-teal-600 hover:bg-teal-500 gap-2"}
             onClick={activeRun ? () => stopAgent.mutate(undefined, { onSuccess: () => toast.success('Agent stopped.') }) : handleRunPipeline}
-            disabled={startAgent.isPending}
+            disabled={startAgent.isPending || (!activeRun && !canRunPipeline)}
+            title={!canRunPipeline ? 'Activate a paid plan to run the pipeline' : undefined}
           >
-            {(startAgent.isPending || activeRun) 
-              ? <Loader2 className="w-4 h-4 animate-spin" /> 
-              : <Play className="w-4 h-4" />}
+            {(startAgent.isPending || activeRun)
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : !canRunPipeline ? <Lock className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             {activeRun ? 'Stop' : 'Run Full Cycle'}
           </Button>
         </div>
       </div>
+
+      {!entitlementsLoading && !canRunPipeline && (
+        <Card className="bg-teal-950/30 border-teal-500/40">
+          <CardContent className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-white">Activate a plan to unlock the Pipeline Engine</h2>
+              <p className="text-sm text-slate-300 mt-1">
+                Choose a plan below to run Lead Discovery, Scoring, Asset Generation, and Outreach from your dashboard.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ['review_growth', 'Review Growth ($197/mo)'],
+                ['missed_call', 'Missed-Call ($197/mo)'],
+                ['site_build', 'Website + Care ($497 + $49/mo)'],
+                ['local_seo', 'Local SEO ($497/mo)'],
+              ] as const).map(([id, label]) => (
+                <Button
+                  key={id}
+                  size="sm"
+                  disabled={upgradingPlan !== null}
+                  onClick={() => handleQuickUpgrade(id)}
+                  className="bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold"
+                >
+                  {upgradingPlan === id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -243,13 +297,13 @@ export function PipelineDashboard({ onNavigate }: { onNavigate: (view: string) =
             <CardTitle className="text-white text-lg italic">Agent Control Center</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <AgentActionButton name="Lead Discovery" icon={<SearchIcon className="w-4 h-4 text-teal-400" />} />
-            <AgentActionButton name="Intent Discovery" icon={<Flame className="w-4 h-4 text-orange-400" />} />
-            <AgentActionButton name="Scoring" icon={<Target className="w-4 h-4 text-amber-400" />} />
-            <AgentActionButton name="Asset Generation" icon={<Sparkles className="w-4 h-4 text-emerald-400" />} />
-            <AgentActionButton name="Outreach" icon={<Send className="w-4 h-4 text-blue-400" />} />
-            <AgentActionButton name="Invoicing" icon={<Receipt className="w-4 h-4 text-purple-400" />} />
-            <AgentActionButton name="Repurposing" icon={<RefreshCw className="w-4 h-4 text-orange-400" />} />
+            <AgentActionButton name="Lead Discovery" icon={<SearchIcon className="w-4 h-4 text-teal-400" />} disabled={!canRunPipeline} />
+            <AgentActionButton name="Intent Discovery" icon={<Flame className="w-4 h-4 text-orange-400" />} disabled={!canRunPipeline} />
+            <AgentActionButton name="Scoring" icon={<Target className="w-4 h-4 text-amber-400" />} disabled={!canRunPipeline} />
+            <AgentActionButton name="Asset Generation" icon={<Sparkles className="w-4 h-4 text-emerald-400" />} disabled={!canRunPipeline} />
+            <AgentActionButton name="Outreach" icon={<Send className="w-4 h-4 text-blue-400" />} disabled={!canUseOutreach} lockNote={!canUseOutreach && canRunPipeline ? 'Review Growth+' : undefined} />
+            <AgentActionButton name="Invoicing" icon={<Receipt className="w-4 h-4 text-purple-400" />} disabled={!canRunPipeline} />
+            <AgentActionButton name="Repurposing" icon={<RefreshCw className="w-4 h-4 text-orange-400" />} disabled={!canRunPipeline} />
           </CardContent>
         </Card>
       </div>
@@ -257,7 +311,7 @@ export function PipelineDashboard({ onNavigate }: { onNavigate: (view: string) =
   );
 }
 
-function AgentActionButton({ name, icon }: { name: string; icon: React.ReactNode }) {
+function AgentActionButton({ name, icon, disabled, lockNote }: { name: string; icon: React.ReactNode; disabled?: boolean; lockNote?: string }) {
   const startAgent = useStartAgent();
   const stopAgent = useStopAgent();
   const { data: agentRuns } = useAgentRuns();
@@ -286,10 +340,11 @@ function AgentActionButton({ name, icon }: { name: string; icon: React.ReactNode
       variant="outline"
       className="w-full justify-start gap-3 border-slate-700 text-slate-300 hover:bg-slate-800"
       onClick={() => startAgent.mutate({ agentName: name, location: loadPipelineConfig().regionFocus, niche: loadPipelineConfig().niche })}
-      disabled={startAgent.isPending}
+      disabled={disabled || startAgent.isPending}
     >
       {icon}
-      {name} Agent
+      <span className="flex-1 text-left">{name} Agent</span>
+      {disabled && <span className="text-[10px] text-slate-500 flex items-center gap-1"><Lock className="w-3 h-3" />{lockNote}</span>}
     </Button>
   );
 }

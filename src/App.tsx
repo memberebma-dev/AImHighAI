@@ -26,7 +26,7 @@ import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { BACKEND_URL, authedFetch } from '@/lib/api'
 import { PipelineConfig, loadPipelineConfig, savePipelineConfig, SUGGESTED_NICHES, REGION_OPTIONS } from '@/lib/pipelineConfig'
-import { useStartAgent, useAgentRuns } from '@/store/pipeline-store'
+import { useStartAgent, useAgentRuns, useEntitlements } from '@/store/pipeline-store'
 import { isPlatformOwner } from '@/lib/auth'
 
 type PipelineView =
@@ -64,6 +64,36 @@ function App() {
   const { isAuthenticated, isLoading, recovery, clearRecovery } = useBlinkAuth()
   const [activeView, setActiveView] = useState<PipelineView>('dashboard')
   const queryClient = useQueryClient()
+  useEntitlements()
+
+  // Claim a completed Stripe Checkout session after returning to /dashboard (and signing in).
+  useEffect(() => {
+    if (!isAuthenticated || recovery) return
+    const params = new URLSearchParams(window.location.search)
+    const sessionId = params.get('session_id')
+    if (!sessionId) return
+    let cancelled = false
+    authedFetch(`${BACKEND_URL}/stripe/claim-checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.error || 'Could not activate plan')
+        if (!cancelled) {
+          toast.success(`Plan activated: ${data.label || 'Active subscriber'}`)
+          queryClient.invalidateQueries({ queryKey: ['entitlements'] })
+        }
+      })
+      .catch((err: Error) => {
+        if (!cancelled) toast.error(err.message)
+      })
+      .finally(() => {
+        if (!cancelled) window.history.replaceState({}, '', window.location.pathname)
+      })
+    return () => { cancelled = true }
+  }, [isAuthenticated, recovery, queryClient])
 
   // Global auto-refresh every 20s
   useEffect(() => {
@@ -91,6 +121,8 @@ function App() {
     return <Landing />
   }
 
+  const hasPaidReturn = new URLSearchParams(window.location.search).get('paid') === '1'
+
   if (!isAuthenticated || recovery) {
     return (
       <div className="flex min-h-screen bg-slate-950 items-center justify-center p-6">
@@ -106,6 +138,11 @@ function App() {
               Autonomous Acquisition & Passive Revenue Engine for Digital Services Agencies
             </p>
           </div>
+          {hasPaidReturn && !recovery && (
+            <div className="rounded-lg border border-teal-500/40 bg-teal-950/50 px-4 py-3 text-sm text-teal-200">
+              Payment received! Sign in or create an account below to activate your plan and open your dashboard.
+            </div>
+          )}
           <div className="space-y-4">
             {recovery ? <SetNewPassword onDone={() => clearRecovery?.()} /> : <LoginForm />}
             <div className="grid grid-cols-2 gap-4">
@@ -127,9 +164,11 @@ function App() {
     )
   }
 
+  const handleNavigate = (view: string) => setActiveView(view as PipelineView)
+
   const renderView = () => {
     switch (activeView) {
-      case 'dashboard': return <PipelineDashboard onNavigate={setActiveView} />
+      case 'dashboard': return <PipelineDashboard onNavigate={handleNavigate} />
       case 'leads': return <LeadsPage />
       case 'scores': return <ScoresPage />
       case 'assets': return <AssetsPage />
@@ -144,7 +183,7 @@ function App() {
       case 'analytics': return <AnalyticsPage />
       case 'affiliates': return <OwnerOnlyGate><AffiliatesPage /></OwnerOnlyGate>
       case 'reminders': return <InvoiceRemindersPage />
-      default: return <PipelineDashboard onNavigate={setActiveView} />
+      default: return <PipelineDashboard onNavigate={handleNavigate} />
     }
   }
 
@@ -166,6 +205,9 @@ function SettingsPage() {
   const [stripeError, setStripeError] = useState<string | null>(null)
   const startAgent = useStartAgent()
   const { data: agentRuns } = useAgentRuns()
+  const { data: entitlements } = useEntitlements()
+  const canRunPipeline = entitlements?.canRunPipeline ?? false
+  const canUseOutreach = entitlements?.canUseOutreach ?? false
 
   const checkStripeStatus = async () => {
     setStripeStatus('checking')
@@ -309,12 +351,14 @@ function SettingsPage() {
               { step: '06', name: 'Repurposing', desc: 'Pitch every lost lead\'s offer to its top competitors at 20% off, and send the lost lead a no-hard-feelings email' },
             ].map((item) => {
               const isRunning = agentRuns?.some(r => r.agentName === item.name && r.status === 'running')
-              const disabled = isRunning || startAgent.isPending
+              const locked = item.name === 'Outreach' ? !canUseOutreach : !canRunPipeline
+              const disabled = isRunning || startAgent.isPending || locked
               return (
                 <button
                   key={item.step}
                   type="button"
                   disabled={disabled}
+                  title={locked ? 'Activate an eligible paid plan to run this agent' : undefined}
                   onClick={async () => {
                     try {
                       const config = loadPipelineConfig()

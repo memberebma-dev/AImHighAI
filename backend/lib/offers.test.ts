@@ -48,7 +48,16 @@ test("offerCheckoutParams: monthly subscription, setup fee as one-time line", ()
   assert.equal((p.line_items[1] as any).price_data.recurring, undefined);
   assert.equal(p.metadata.source, "free-audit");
   assert.equal(p.customer_email, "a@b.co");
-  assert.match(p.success_url, /^https:\/\/x\.app\/free-audit\?paid=1/);
+  assert.equal(p.success_url, "https://x.app/dashboard?paid=1&offer=site_build&session_id={CHECKOUT_SESSION_ID}");
+  assert.equal(p.cancel_url, "https://x.app/free-audit?canceled=1");
+});
+
+test("offerCheckoutParams: landing source + optional userId", () => {
+  const p = offerCheckoutParams("review_growth", { siteUrl: "https://x.app", source: "landing", userId: "usr_123" });
+  assert.equal(p.metadata.source, "landing");
+  assert.equal(p.metadata.userId, "usr_123");
+  assert.equal(p.subscription_data.metadata.userId, "usr_123");
+  assert.equal(p.cancel_url, "https://x.app/?canceled=1#plans");
 });
 
 test("offerCheckoutParams: no setup line when setup is free; bad email dropped", () => {

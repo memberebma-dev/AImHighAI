@@ -19,7 +19,8 @@ import {
   Eye,
   Loader2,
   ListChecks,
-  Trash2
+  Trash2,
+  Lock
 } from 'lucide-react'
 import { useState } from 'react'
 import { 
@@ -29,9 +30,10 @@ import {
   DialogTitle,
   DialogFooter
 } from '@/components/ui/dialog'
-import { useStartAgent, useAgentRuns } from '@/store/pipeline-store'
+import { useStartAgent, useAgentRuns, useEntitlements } from '@/store/pipeline-store'
 import { toast } from 'sonner'
 import { blink } from '@/lib/blink'
+import { startOfferCheckout } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBlinkAuth } from '@/lib/auth-context'
 
@@ -39,6 +41,7 @@ export function OutreachPage() {
   const { data: leads } = useLeads()
   const { data: campaigns, isLoading, isError, error } = useCampaigns()
   const { data: agentRuns } = useAgentRuns()
+  const { data: entitlements, isLoading: entitlementsLoading } = useEntitlements()
   const startAgent = useStartAgent()
   const queryClient = useQueryClient()
   const { user } = useBlinkAuth()
@@ -46,6 +49,36 @@ export function OutreachPage() {
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [isMarkingReplied, setIsMarkingReplied] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [upgrading, setUpgrading] = useState(false)
+
+  if (!entitlementsLoading && entitlements && !entitlements.canUseOutreach) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center max-w-md mx-auto">
+        <div className="p-3 rounded-full bg-slate-900 border border-slate-800 mb-4">
+          <Lock className="w-7 h-7 text-teal-400" />
+        </div>
+        <h2 className="text-xl font-semibold text-white">Smart Outreach Locked</h2>
+        <p className="text-sm text-slate-400 mt-2">
+          Automated and manual outreach sequences are unlocked on the Review Growth, Missed-Call Text-Back, and Google Profile &amp; Local SEO plans.
+        </p>
+        <Button
+          className="mt-6 bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold"
+          disabled={upgrading}
+          onClick={async () => {
+            setUpgrading(true)
+            try {
+              window.location.href = await startOfferCheckout('review_growth')
+            } catch (err: any) {
+              toast.error(err?.message || 'Checkout unavailable')
+              setUpgrading(false)
+            }
+          }}
+        >
+          {upgrading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Opening checkout…</> : 'Upgrade to Review Growth ($197/mo)'}
+        </Button>
+      </div>
+    )
+  }
 
   const handleDelete = async (id: string, companyName: string) => {
     if (!confirm(`Permanently delete this outreach sequence for ${companyName}? This cannot be undone.`)) return

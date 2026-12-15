@@ -12,8 +12,9 @@ import type {
   AgentRun
 } from '@/types/pipeline'
 import { blink } from '@/lib/blink'
-import { ORCHESTRATOR_URL, authedFetch } from '@/lib/api'
+import { BACKEND_URL, ORCHESTRATOR_URL, authedFetch } from '@/lib/api'
 import { loadPipelineConfig } from '@/lib/pipelineConfig'
+import { getTierEntitlements, type TierEntitlements } from '../../shared/tiers'
 
 // Pipeline stages configuration
 export const PIPELINE_STAGES: { name: LeadStatus; color: string; label: string }[] = [
@@ -304,6 +305,27 @@ export function useSubscribers() {
         limit: 200,
       })
       return subscribers as any[]
+    },
+    staleTime: 30000,
+  })
+}
+
+export interface UserEntitlements extends TierEntitlements {
+  isOwner: boolean
+  offerId: string | null
+  status: string
+}
+
+export function useEntitlements() {
+  const userIdKey = currentUserIdKeyPart()
+  return useQuery({
+    queryKey: ['entitlements', userIdKey],
+    enabled: userIdKey !== 'anon',
+    queryFn: async (): Promise<UserEntitlements> => {
+      currentUserId()
+      const res = await authedFetch(`${BACKEND_URL}/stripe/entitlements`)
+      if (!res.ok) return { ...getTierEntitlements(null), isOwner: false, offerId: null, status: 'none' }
+      return await res.json()
     },
     staleTime: 30000,
   })

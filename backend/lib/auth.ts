@@ -18,13 +18,31 @@ export async function requireUserId(env: Record<string, string>, authHeader: str
   return (await verify(env, authHeader)).id;
 }
 
+export async function requireUser(env: Record<string, string>, authHeader: string | null): Promise<{ id: string; email: string }> {
+  const user = await verify(env, authHeader);
+  return { id: user.id, email: user.email || "" };
+}
+
+export async function optionalUserId(env: Record<string, string>, authHeader: string | null): Promise<string | undefined> {
+  if (!authHeader) return undefined;
+  try {
+    return (await verify(env, authHeader)).id;
+  } catch {
+    return undefined;
+  }
+}
+
 // Affiliates/subscribers are AImHighAI's OWN business data. Placeholder owner
 // gate until a real role system exists. Keep in sync with src/lib/auth.ts.
 const OWNER_EMAIL = "memberebma@gmail.com";
 
+export function isOwnerEmail(email?: string | null): boolean {
+  return (email || "").toLowerCase() === OWNER_EMAIL;
+}
+
 export async function requireOwner(env: Record<string, string>, authHeader: string | null): Promise<string> {
   const user = await verify(env, authHeader);
-  if ((user.email || "").toLowerCase() !== OWNER_EMAIL) {
+  if (!isOwnerEmail(user.email)) {
     throw new Error("Forbidden: this data belongs to the platform owner, not your account");
   }
   return user.id;

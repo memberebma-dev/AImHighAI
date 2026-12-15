@@ -1,6 +1,13 @@
-import { Zap, MapPin, Star, Globe, PhoneMissed, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { useState } from 'react'
+import { Zap, MapPin, Star, Globe, PhoneMissed, ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
+import { startOfferCheckout } from '@/lib/api'
 
-const PLANS = [
+type PlanId = 'missed_call' | 'review_growth' | 'site_build' | 'local_seo'
+
+const PLANS: Array<{
+  id: PlanId; name: string; price: string; per: string; setup: string;
+  featured?: boolean; pitch: string; points: string[];
+}> = [
   { id: 'missed_call', name: 'Missed-call text-back', price: '$197', per: '/mo', setup: 'No setup fee',
     pitch: 'Every missed call gets an instant text back, so the caller books with you instead of the next number on Google.',
     points: ['Replies in seconds, 24/7', 'Works with your current number', 'Live in 48 hours'] },
@@ -30,6 +37,21 @@ const FAQ = [
 ]
 
 export function Landing() {
+  const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null)
+  const [checkoutError, setCheckoutError] = useState<string | null>(null)
+
+  const handlePlanCheckout = async (planId: PlanId) => {
+    setLoadingPlan(planId)
+    setCheckoutError(null)
+    try {
+      const url = await startOfferCheckout(planId)
+      window.location.href = url
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Could not start checkout. Please try again.')
+      setLoadingPlan(null)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200">
       <header className="flex items-center justify-between px-6 py-4 border-b border-slate-800 max-w-6xl mx-auto">
@@ -99,7 +121,12 @@ export function Landing() {
 
         <section id="plans" className="max-w-6xl mx-auto px-6 py-12">
           <h2 className="text-3xl font-bold text-white text-center">Plans</h2>
-          <p className="mt-2 text-center text-slate-400">Start with the free audit. It tells you which plan fixes your biggest leak.</p>
+          <p className="mt-2 text-center text-slate-400">Pick a plan for instant checkout, or start with the free audit to see your biggest leak.</p>
+          {checkoutError && (
+            <div className="mt-4 max-w-xl mx-auto rounded-lg border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-300 text-center">
+              {checkoutError} You can also <a href="/free-audit" className="underline text-teal-400">run the free audit</a> first.
+            </div>
+          )}
           <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {PLANS.map((p) => (
               <div key={p.id} className={`rounded-2xl border p-6 flex flex-col ${p.featured ? 'border-teal-500 bg-teal-950/30' : 'border-slate-800 bg-slate-900/60'}`}>
@@ -111,7 +138,14 @@ export function Landing() {
                 <ul className="mt-4 space-y-2 text-sm flex-1">
                   {p.points.map((pt) => <li key={pt} className="flex gap-2"><CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />{pt}</li>)}
                 </ul>
-                <a href={`/free-audit?plan=${p.id}`} className="mt-6 text-center rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold py-2.5">Get started</a>
+                <button
+                  type="button"
+                  onClick={() => handlePlanCheckout(p.id)}
+                  disabled={loadingPlan !== null}
+                  className="mt-6 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-500 hover:bg-teal-400 disabled:opacity-60 text-slate-950 font-semibold py-2.5 cursor-pointer"
+                >
+                  {loadingPlan === p.id ? <><Loader2 className="w-4 h-4 animate-spin" /> Opening checkout…</> : 'Get started'}
+                </button>
               </div>
             ))}
           </div>
