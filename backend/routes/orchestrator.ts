@@ -1,12 +1,12 @@
 import Stripe from "stripe";
 import { serverDb } from "../lib/db.js";
 import { generateAIContent, generateStructuredContent } from "../lib/ai.js";
-import { SITE_URL, sendEmail, buildOutreachEmail } from "../lib/email.js";
+import { getSiteUrl, sendEmail, buildOutreachEmail, escapeHtml } from "../lib/email.js";
 import { discoverLeadsFromMaps, discoverLeadsViaAI, scoreLeadFromPresence } from "../lib/maps.js";
 import { matchOffer, firstYearValue } from "../lib/offers.js";
 import { discoverIntentLeads } from "../lib/intentDiscovery.js";
 import { findOrCreateCustomer, createAndFinalizeInvoice, createRetainerSubscription } from "../lib/stripeInvoice.js";
-import { BACKEND_URL } from "../lib/config.js";
+import { getBackendUrl } from "../lib/config.js";
 import { BATCH_LIMIT, DEFAULT_DISCOUNT_PCT, MAX_COMPETITORS, cityFromAddress, pickCompetitors, repurposedOffer, buildNoHardFeelingsEmail } from "../lib/repurpose.js";
 
 export async function runOrchestration(
@@ -312,7 +312,7 @@ async function invoiceLead(blink: any, userId: string, env: Record<string, strin
     productLabel = `${lead.offerName} (${setup ? `$${setup.toLocaleString()} setup + ` : ""}$${monthly.toLocaleString()}/mo)`;
   } else {
     firstAmount = lead.offerId && setup > 0 ? setup : growthPackagePrice;
-    productLabel = lead.offerId && setup > 0 ? lead.offerName : "Digital Agency Growth Package";
+    productLabel = lead.offerName || "AImHighAI Service Plan";
     invoice = await createAndFinalizeInvoice(stripe, {
       customerId: customer.id,
       amountCents: Math.round(firstAmount * 100),
@@ -326,15 +326,21 @@ async function invoiceLead(blink: any, userId: string, env: Record<string, strin
   await blink.db.leads.update(lead.id, { status: "proposal" });
 
   const formattedPrice = firstAmount.toLocaleString();
+  const siteUrl = getSiteUrl(env);
   let emailSent = false;
   if (lead.contactEmail && hasEmailProvider && invoice.hosted_invoice_url) {
+    const safeContactName = escapeHtml(lead.contactName || "there");
+    const safeProductLabel = escapeHtml(productLabel);
+    const safeInvoiceUrl = escapeHtml(invoice.hosted_invoice_url);
+    const safeSiteUrl = escapeHtml(siteUrl);
+    const safeSiteLabel = escapeHtml(siteUrl.replace(/^https?:\/\//, ""));
     emailSent = await sendEmail(env, lead.contactEmail, `Invoice ready — ${productLabel}`,
       `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6">
-        <p>Hi ${lead.contactName || "there"},</p>
-        <p>Your <strong>${productLabel}</strong> invoice for <strong>$${formattedPrice}</strong> is ready.</p>
-        <p><a href="${invoice.hosted_invoice_url}" style="background:#0D9488;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block">View & Pay Invoice</a></p>
+        <p>Hi ${safeContactName},</p>
+        <p>Your <strong>${safeProductLabel}</strong> invoice for <strong>$${formattedPrice}</strong> is ready.</p>
+        <p><a href="${safeInvoiceUrl}" style="background:#0D9488;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block">View &amp; Pay Invoice</a></p>
         <hr style="border:none;border-top:1px solid #eee;margin:20px 0"/>
-        <p style="color:#888;font-size:12px">— AImHighAI<br/><a href="${SITE_URL}" style="color:#0D9488">${SITE_URL.replace(/^https?:\/\//, "")}</a></p>
+        <p style="color:#888;font-size:12px">— AImHighAI<br/><a href="${safeSiteUrl}" style="color:#0D9488">${safeSiteLabel}</a></p>
       </div>`);
   }
   return { ok: true, message: `Real Stripe ${subscriptionId ? `subscription ${subscriptionId}, first invoice` : "invoice"} ${invoice.id} created for $${formattedPrice} — ${productLabel} (${lead.companyName}).${emailSent ? " Emailed to customer." : lead.contactEmail ? " (No email provider key — email not sent, use hosted link.)" : " (No contact email on file.)"}` };
@@ -363,6 +369,7 @@ async function repurposeLostLead(blink: any, userId: string, env: Record<string,
   // Discovery itself failed (missing keys, API error): leave it unmarked so a later run retries.
   if (places.length === 0 && diagnostic) return `${lead.companyName}: competitor search failed (${diagnostic})`;
   const competitors = pickCompetitors(places, lead, excludeNames, MAX_COMPETITORS);
+  const backendUrl = getBackendUrl(env);
 
   for (const place of competitors) {
     const id = crypto.randomUUID();
@@ -377,9 +384,9 @@ async function repurposeLostLead(blink: any, userId: string, env: Record<string,
     await blink.db.leadScores.create({ id: crypto.randomUUID(), userId, leadId: id, overallScore, conversionLikelihood, issuesJson: JSON.stringify(issues), potentialServicesValue: firstYearValue(offer) });
     const ctx = { ...place, id, niche, location: place.address || city };
     const audit = JSON.stringify(await buildAuditReportData(env, ctx, overallScore, issues));
-    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: id, type: "audit_report", hostedUrl: `${BACKEND_URL}/preview/audit/${id}`, content: audit });
+    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: id, type: "audit_report", hostedUrl: `${backendUrl}/preview/audit/${id}`, content: audit });
     const site = JSON.stringify(await buildWebsitePreviewData(env, ctx, issues));
-    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: id, type: "custom_website", hostedUrl: `${BACKEND_URL}/preview/site/${id}`, content: site });
+    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: id, type: "custom_website", hostedUrl: `${backendUrl}/preview/site/${id}`, content: site });
     await blink.db.leads.update(id, { status: "audited" });
   }
 
@@ -387,7 +394,7 @@ async function repurposeLostLead(blink: any, userId: string, env: Record<string,
   let emailed = false;
   if (competitors.length && lead.contactEmail && lead.consentObtained && hasEmailProvider) {
     const { subject, body: text } = buildNoHardFeelingsEmail(lead, competitors[0].companyName);
-    emailed = await sendEmail(env, lead.contactEmail, subject, buildOutreachEmail(lead.contactName, lead.companyName, text));
+    emailed = await sendEmail(env, lead.contactEmail, subject, buildOutreachEmail(lead.contactName, lead.companyName, text, env));
   }
   await blink.db.leads.update(lead.id, { status: "lost", repurposedAt: new Date().toISOString() });
   const names = competitors.map((c) => c.companyName).join(", ");
@@ -446,7 +453,7 @@ async function runOutreachForLead(blink: any, userId: string, env: Record<string
   await blink.db.outreachAnalytics.create({ id: crypto.randomUUID(), userId, sequenceId, leadId: lead.id, step, eventType: "sent", metadata: JSON.stringify({ channel: "email" }) });
   let emailSent = false;
   if (lead.contactEmail && hasEmailProvider) {
-    emailSent = await sendEmail(env, lead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(lead.contactName, lead.companyName, emailBody));
+    emailSent = await sendEmail(env, lead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(lead.contactName, lead.companyName, emailBody, env));
   }
   await blink.db.leads.update(lead.id, { status: "outreach_sent" });
   return emailSent;
@@ -457,16 +464,17 @@ async function generateAssetsForLead(blink: any, userId: string, env: Record<str
   const score = scores[0];
   let realIssues: string[] = [];
   try { realIssues = score?.issuesJson ? JSON.parse(score.issuesJson) : []; } catch { /* ignore malformed */ }
+  const backendUrl = getBackendUrl(env);
 
   const audit = JSON.stringify(await buildAuditReportData(env, lead, score?.overallScore, realIssues));
   const existing = await blink.db.generatedAssets.list({ where: { leadId: lead.id, userId, type: "audit_report" }, limit: 1 }) as any[];
   if (existing.length > 0) { await blink.db.generatedAssets.update(existing[0].id, { content: audit }); }
-  else { await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "audit_report", hostedUrl: `${BACKEND_URL}/preview/audit/${lead.id}`, content: audit }); }
+  else { await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "audit_report", hostedUrl: `${backendUrl}/preview/audit/${lead.id}`, content: audit }); }
 
   const site = JSON.stringify(await buildWebsitePreviewData(env, lead, realIssues));
   const existWeb = await blink.db.generatedAssets.list({ where: { leadId: lead.id, userId, type: "custom_website" }, limit: 1 }) as any[];
   if (existWeb.length > 0) { await blink.db.generatedAssets.update(existWeb[0].id, { content: site }); }
-  else { await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "custom_website", hostedUrl: `${BACKEND_URL}/preview/site/${lead.id}`, content: site }); }
+  else { await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "custom_website", hostedUrl: `${backendUrl}/preview/site/${lead.id}`, content: site }); }
 
   await blink.db.leads.update(lead.id, { status: "audited" });
 }
@@ -591,12 +599,13 @@ async function runFullPipeline(blink: any, userId: string, updateRun: Function, 
   // Stage 3: Assets — same structured generators as the standalone Asset
   // Generation agent, so Full Pipeline output looks identical (real, sellable
   // pages, not a bare paragraph of text).
+  const backendUrl = getBackendUrl(env);
   for (const lead of newLeads) {
     const leadCtx = { ...lead, location: lead.address || location, niche };
     const audit = JSON.stringify(await buildAuditReportData(env, leadCtx, lead.overallScore, lead.realIssues || []));
-    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "audit_report", hostedUrl: `${BACKEND_URL}/preview/audit/${lead.id}`, content: audit });
+    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "audit_report", hostedUrl: `${backendUrl}/preview/audit/${lead.id}`, content: audit });
     const site = JSON.stringify(await buildWebsitePreviewData(env, leadCtx, lead.realIssues || []));
-    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "custom_website", hostedUrl: `${BACKEND_URL}/preview/site/${lead.id}`, content: site });
+    await blink.db.generatedAssets.create({ id: crypto.randomUUID(), userId, leadId: lead.id, type: "custom_website", hostedUrl: `${backendUrl}/preview/site/${lead.id}`, content: site });
     await blink.db.leads.update(lead.id, { status: "audited" });
   }
   let outreachSent = 0, outreachSkipped = 0;
@@ -616,7 +625,7 @@ async function runFullPipeline(blink: any, userId: string, updateRun: Function, 
       await blink.db.outreachSequences.create({ id: seqId, userId, leadId: lead.id, step: 1, status: "sent", emailSentAt: new Date().toISOString(), lastSentAt: new Date().toISOString(), lastEmailBody: emailBody });
       await blink.db.outreachAnalytics.create({ id: crypto.randomUUID(), userId, sequenceId: seqId, leadId: lead.id, step: 1, eventType: "sent", metadata: JSON.stringify({ automated: true }) });
       if (freshLead.contactEmail && hasEmailProvider) {
-        await sendEmail(env, freshLead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(freshLead.contactName, lead.companyName, emailBody));
+        await sendEmail(env, freshLead.contactEmail, `Preview site ready for ${lead.companyName}`, buildOutreachEmail(freshLead.contactName, lead.companyName, emailBody, env));
       }
       await blink.db.leads.update(lead.id, { status: "outreach_sent" });
       outreachSent++;

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useLeads, useUpdateLeadStatus, useAgentRuns, useStartAgent } from '@/store/pipeline-store'
+import { useLeads, useUpdateLeadStatus, useAgentRuns, useStartAgent, useEntitlements } from '@/store/pipeline-store'
 import { 
   Table, 
   TableBody, 
@@ -37,18 +37,23 @@ import {
   Send,
   Target,
   AlertTriangle,
-  Flame
+  Flame,
+  Lock,
+  Loader2
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { LeadStatus } from '@/types/pipeline'
 import { blink } from '@/lib/blink'
+import { startOfferCheckout } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBlinkAuth } from '@/lib/auth-context'
+import { canRunAgent } from '../../shared/tiers'
 
 export function LeadsPage() {
   const { data: leads, isLoading } = useLeads()
   const updateStatus = useUpdateLeadStatus()
   const { data: agentRuns } = useAgentRuns()
+  const { data: entitlements, isLoading: entitlementsLoading } = useEntitlements()
   const startAgent = useStartAgent()
   const { user } = useBlinkAuth()
   const [searchTerm, setSearchFiltered] = useState('')
@@ -56,7 +61,22 @@ export function LeadsPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [selectedLead, setSelectedLead] = useState<any>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
   const queryClient = useQueryClient()
+
+  const canRunPipeline = entitlements?.canRunPipeline ?? false
+  const canUseOutreach = entitlements?.canUseOutreach ?? false
+  const canUseInvoicing = entitlements?.canUseInvoicing ?? false
+
+  const handleUpgrade = async () => {
+    setUpgrading(true)
+    try {
+      window.location.href = await startOfferCheckout('review_growth')
+    } catch (err: any) {
+      toast.error(err?.message || 'Checkout unavailable')
+      setUpgrading(false)
+    }
+  }
 
   // Form state
   const [newLead, setNewLead] = useState({
@@ -161,6 +181,14 @@ export function LeadsPage() {
   }
 
   const handleRunAgent = async (agentName: string, leadId: string) => {
+    if (!canRunAgent(agentName, entitlements)) {
+      if (agentName === 'Outreach') {
+        toast.error('Upgrade to Review Growth, Missed-Call Text-Back, or Local SEO to launch outreach.')
+      } else {
+        toast.error('An active paid plan is required to run pipeline agents.')
+      }
+      return
+    }
     try {
       await startAgent.mutateAsync({ agentName, leadId })
       toast.success(`${agentName} agent started for lead`)
@@ -576,6 +604,48 @@ export function LeadsPage() {
               </div>
               <div className="space-y-3">
                 <p className="text-sm font-semibold text-white italic">Autonomous Actions</p>
+                {!entitlementsLoading && !canRunPipeline && (
+                  <div className="p-3 rounded-lg bg-teal-500/5 border border-teal-500/20 space-y-2">
+                    <div className="flex items-start gap-2">
+                      <Lock className="w-4 h-4 text-teal-400 flex-shrink-0 mt-0.5" />
+                      <p className="text-xs text-slate-300">
+                        Autonomous scoring, asset generation, outreach, and invoicing require an active paid plan.
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="w-full bg-teal-500 hover:bg-teal-400 text-slate-950 font-semibold"
+                      disabled={upgrading}
+                      onClick={handleUpgrade}
+                    >
+                      {upgrading ? (
+                        <><Loader2 className="w-3.5 h-3.5 animate-spin mr-2" /> Opening checkout…</>
+                      ) : (
+                        'Upgrade Plan ($197/mo)'
+                      )}
+                    </Button>
+                  </div>
+                )}
+                {!entitlementsLoading && canRunPipeline && !canUseOutreach && (
+                  <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20 space-y-2">
+                    <p className="text-xs text-amber-300">
+                      Automated outreach requires the Review Growth, Missed-Call Text-Back, or Local SEO plan.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full border-amber-500/30 text-amber-300 hover:bg-amber-500/10"
+                      disabled={upgrading}
+                      onClick={handleUpgrade}
+                    >
+                      {upgrading ? (
+                        <><Loader2 className="w-3.5 h-3.5 animate-spin mr-2" /> Opening checkout…</>
+                      ) : (
+                        'Unlock Outreach ($197/mo)'
+                      )}
+                    </Button>
+                  </div>
+                )}
                 {!selectedLead.consentObtained && (
                   <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
                     <p className="text-xs text-amber-400 mb-2">Outreach and invoicing are blocked until this lead is verified.</p>
@@ -589,35 +659,59 @@ export function LeadsPage() {
                 )}
                 <Button
                   variant="outline"
-                  className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800"
+                  className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                  disabled={!canRunPipeline || startAgent.isPending}
+                  title={!canRunPipeline ? 'Upgrade to a paid plan to run Score Analysis' : undefined}
                   onClick={() => handleRunAgent('Scoring', selectedLead.id)}
                 >
-                  <Target className="w-4 h-4 text-amber-400" /> Run Score Analysis
+                  <Target className="w-4 h-4 text-amber-400" />
+                  <span className="flex-1 text-left">Run Score Analysis</span>
+                  {!canRunPipeline && <Lock className="w-3.5 h-3.5 text-slate-500" />}
                 </Button>
                 <Button
                   variant="outline"
-                  className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800"
+                  className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                  disabled={!canRunPipeline || startAgent.isPending}
+                  title={!canRunPipeline ? 'Upgrade to a paid plan to generate assets' : undefined}
                   onClick={() => handleRunAgent('Asset Generation', selectedLead.id)}
                 >
-                  <Sparkles className="w-4 h-4 text-emerald-400" /> Generate Assets
+                  <Sparkles className="w-4 h-4 text-emerald-400" />
+                  <span className="flex-1 text-left">Generate Assets</span>
+                  {!canRunPipeline && <Lock className="w-3.5 h-3.5 text-slate-500" />}
                 </Button>
                 <Button
                   variant="outline"
                   className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
-                  disabled={!selectedLead.consentObtained}
-                  title={!selectedLead.consentObtained ? 'Verify this lead first' : undefined}
+                  disabled={!selectedLead.consentObtained || !canUseOutreach || startAgent.isPending}
+                  title={
+                    !canUseOutreach
+                      ? 'Upgrade to Review Growth, Missed-Call Text-Back, or Local SEO to unlock Outreach'
+                      : !selectedLead.consentObtained
+                        ? 'Verify this lead first'
+                        : undefined
+                  }
                   onClick={() => handleRunAgent('Outreach', selectedLead.id)}
                 >
-                  <Send className="w-4 h-4 text-blue-400" /> Launch Outreach
+                  <Send className="w-4 h-4 text-blue-400" />
+                  <span className="flex-1 text-left">Launch Outreach</span>
+                  {!canUseOutreach && <Lock className="w-3.5 h-3.5 text-slate-500" />}
                 </Button>
                 <Button
                   variant="outline"
                   className="w-full justify-start gap-3 border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
-                  disabled={!selectedLead.consentObtained}
-                  title={!selectedLead.consentObtained ? 'Verify this lead first' : undefined}
+                  disabled={!selectedLead.consentObtained || !canRunPipeline || !canUseInvoicing || startAgent.isPending}
+                  title={
+                    (!canRunPipeline || !canUseInvoicing)
+                      ? 'Upgrade to a paid plan to send growth invoices'
+                      : !selectedLead.consentObtained
+                        ? 'Verify this lead first'
+                        : undefined
+                  }
                   onClick={() => handleRunAgent('Invoicing', selectedLead.id)}
                 >
-                  <Receipt className="w-4 h-4 text-purple-400" /> Send Growth Invoice
+                  <Receipt className="w-4 h-4 text-purple-400" />
+                  <span className="flex-1 text-left">Send Growth Invoice</span>
+                  {(!canRunPipeline || !canUseInvoicing) && <Lock className="w-3.5 h-3.5 text-slate-500" />}
                 </Button>
               </div>
             </div>

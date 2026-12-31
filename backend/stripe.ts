@@ -3,10 +3,10 @@ import { Hono } from 'hono';
 import { serverDb } from "./lib/db.js";
 import { createAndFinalizeInvoice } from './lib/stripeInvoice.js';
 import { trackAffiliateConversion } from './routes/affiliates.js';
-import { requireUserId, requireUser, optionalUserId, isOwnerEmail, requireOwner } from './lib/auth.js';
+import { requireUser, optionalUserId, isOwnerEmail, requireOwner } from './lib/auth.js';
 import { isOfferId, offerCheckoutParams } from './lib/offers.js';
 import { getTierEntitlements } from '../shared/tiers.js';
-import { sendEmail, SITE_URL } from './lib/email.js';
+import { sendEmail, getSiteUrl, escapeHtml } from './lib/email.js';
 
 const stripeApp = new Hono<{ Bindings: Record<string, string> }>();
 
@@ -134,60 +134,39 @@ stripeApp.post('/create-customer', async (c) => {
   }
 });
 
-stripeApp.post('/create-subscription', async (c) => {
-  const env = c.env as Record<string, string>;
-  try {
-    await requireUserId(env, c.req.header('Authorization') || null);
-  } catch (e: any) {
-    return c.json({ error: e.message }, 401);
-  }
-  try {
-    const stripe = getStripe(env);
-    const { customerId, priceId } = await c.req.json();
-    const subscription = await stripe.subscriptions.create({
-      customer: customerId,
-      items: [{ price: priceId }],
-      payment_behavior: 'default_incomplete',
-      expand: ['latest_invoice.payment_intent'],
-    });
-    const inv = subscription.latest_invoice as Stripe.Invoice;
-    return c.json({ subscriptionId: subscription.id, clientSecret: (inv.payment_intent as any)?.client_secret });
-  } catch (error: any) {
-    return c.json({ error: error.message }, 400);
-  }
-});
-
-// Hosted Stripe Checkout — the real, working way to collect payment (redirect, no card
-// element needed). Any authenticated user can subscribe to AImHighAI itself; the
-// verified userId is stamped into the session metadata so the webhook can tie the
-// resulting subscriber record back to the right tenant account.
+// Hosted Stripe Checkout — validates offerId against the canonical OFFERS ladder so
+// prices always come from the server and metadata.offerId + metadata.userId are always set.
 stripeApp.post('/create-checkout-session', async (c) => {
   const env = c.env as Record<string, string>;
-  let userId: string;
+  let user: { id: string; email: string };
   try {
-    userId = await requireUserId(env, c.req.header('Authorization') || null);
+    user = await requireUser(env, c.req.header('Authorization') || null);
   } catch (e: any) {
     return c.json({ error: e.message }, 401);
   }
+  if (!env.STRIPE_SECRET_KEY) return c.json({ error: 'Checkout is not available right now.' }, 503);
+  let body: any;
+  try { body = await c.req.json(); } catch { return c.json({ error: 'Bad request.' }, 400); }
+  if (!isOfferId(body?.offerId)) {
+    return c.json({ error: 'Valid offerId is required (site_build, review_growth, missed_call, or local_seo).' }, 400);
+  }
   try {
     const stripe = getStripe(env);
-    const { priceId, mode, customerEmail, successUrl, cancelUrl } = await c.req.json();
-    const session = await stripe.checkout.sessions.create({
-      mode: mode === 'payment' ? 'payment' : 'subscription',
-      line_items: [{ price: priceId, quantity: 1 }],
-      customer_email: customerEmail || undefined,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      metadata: { userId },
-      subscription_data: mode === 'payment' ? undefined : { metadata: { userId } },
+    const params = offerCheckoutParams(body.offerId, {
+      siteUrl: getSiteUrl(env),
+      business: typeof body.business === 'string' ? body.business : '',
+      email: typeof body.email === 'string' && body.email ? body.email : (typeof body.customerEmail === 'string' && body.customerEmail ? body.customerEmail : user.email),
+      source: body.source === 'free-audit' ? 'free-audit' : 'landing',
+      userId: user.id,
     });
+    const session = await stripe.checkout.sessions.create(params as Stripe.Checkout.SessionCreateParams);
     return c.json({ url: session.url });
   } catch (error: any) {
     return c.json({ error: error.message }, 400);
   }
 });
 
-// Public: a visitor (logged-out or signed-in) buys an offer from Landing or Free Audit.
+// Public: a visitor (logged-out or signed-in) buys an offer from Landing, Billing, or Free Audit.
 // Only an offer id comes from the browser; price and product come from OFFERS on the server.
 stripeApp.post('/offer-checkout', async (c) => {
   const env = c.env as Record<string, string>;
@@ -199,7 +178,7 @@ stripeApp.post('/offer-checkout', async (c) => {
     const stripe = getStripe(env);
     const userId = await optionalUserId(env, c.req.header('Authorization') || null);
     const params = offerCheckoutParams(body.offerId, {
-      siteUrl: (env.PUBLIC_APP_URL || SITE_URL).replace(/\/$/, ''),
+      siteUrl: getSiteUrl(env),
       business: typeof body.business === 'string' ? body.business : '',
       email: typeof body.email === 'string' ? body.email : '',
       source: body.source === 'landing' ? 'landing' : 'free-audit',
@@ -210,6 +189,65 @@ stripeApp.post('/offer-checkout', async (c) => {
   } catch (error: any) {
     console.error('offer-checkout failed:', error?.message);
     return c.json({ error: 'Checkout is not available right now.' }, 502);
+  }
+});
+
+// Authenticated: create a Stripe Billing Portal session so subscribers can self-serve
+// manage payment methods, invoices, or cancel their subscription.
+stripeApp.post('/portal', async (c) => {
+  const env = c.env as Record<string, string>;
+  let user: { id: string; email: string };
+  try {
+    user = await requireUser(env, c.req.header('Authorization') || null);
+  } catch (e: any) {
+    return c.json({ error: e.message }, 401);
+  }
+  if (!env.STRIPE_SECRET_KEY) return c.json({ error: 'Billing portal is not available right now.' }, 503);
+
+  try {
+    const stripe = getStripe(env);
+    const blink = serverDb(env);
+    const normEmail = (user.email || '').trim().toLowerCase();
+
+    const byUser = await blink.db.subscribers.list({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+      limit: 10,
+    }) as any[];
+    const pickCustomerId = (rows: any[]) =>
+      rows.find(r => r.stripeCustomerId && (r.status === 'active' || r.status === 'trialing'))?.stripeCustomerId
+      || rows.find(r => r.stripeCustomerId)?.stripeCustomerId
+      || '';
+
+    let stripeCustomerId = pickCustomerId(byUser);
+
+    if (!stripeCustomerId && normEmail) {
+      const byEmail = await blink.db.subscribers.list({
+        where: { email: normEmail },
+        orderBy: { createdAt: 'desc' },
+        limit: 10,
+      }) as any[];
+      const eligible = byEmail.filter(r => !r.userId || r.userId === user.id);
+      stripeCustomerId = pickCustomerId(eligible);
+    }
+
+    if (!stripeCustomerId && normEmail) {
+      const customers = await stripe.customers.list({ email: normEmail, limit: 1 });
+      stripeCustomerId = customers.data[0]?.id || '';
+    }
+
+    if (!stripeCustomerId) {
+      return c.json({ error: 'No Stripe billing account found for your account yet.' }, 404);
+    }
+
+    const portalSession = await stripe.billingPortal.sessions.create({
+      customer: stripeCustomerId,
+      return_url: `${getSiteUrl(env)}/dashboard`,
+    });
+    return c.json({ url: portalSession.url });
+  } catch (error: any) {
+    console.error('billing portal creation failed:', error?.message);
+    return c.json({ error: error?.message || 'Could not open billing portal.' }, 500);
   }
 });
 
@@ -373,18 +411,13 @@ stripeApp.post('/webhook', async (c) => {
         }
       }
     } else if (event.type === 'checkout.session.completed') {
-      // Records that a real Billing-page subscription purchase happened, tied back
-      // to the tenant account that initiated checkout via session.metadata.userId
-      // (stamped in /create-checkout-session, verified server-side, never trusted
-      // from client input directly).
+      // Records that a real subscription purchase happened, tied back to the tenant
+      // account via session.metadata.userId and session.metadata.offerId (stamped
+      // server-side in /offer-checkout or /create-checkout-session).
       const session = event.data.object as Stripe.Checkout.Session;
       const offerId = isOfferId(session.metadata?.offerId) ? session.metadata!.offerId : null;
       const source = session.metadata?.source;
       if (source === 'free-audit' || source === 'landing') {
-        const who = session.customer_details?.email || session.customer_email || 'unknown email';
-        await sendEmail(env, env.OWNER_EMAIL || 'memberebma@gmail.com',
-          `New sale: ${session.metadata?.offerId || 'plan'} for ${session.metadata?.business || who}`,
-          `<p>A ${source} customer just paid.</p><p>Plan: <b>${session.metadata?.offerId || ''}</b><br>Business: ${(session.metadata?.business || '').replace(/[<>&]/g, '')}<br>Email: ${who.replace(/[<>&]/g, '')}<br>Amount: $${((session.amount_total || 0) / 100).toFixed(2)}</p><p>Stripe customer: ${session.customer || ''}</p>`);
         const blink = serverDb(env);
         await upsertSubscriber(blink, {
           userId: session.metadata?.userId || '',
@@ -394,6 +427,13 @@ stripeApp.post('/webhook', async (c) => {
           offerId,
           status: 'active',
         });
+        const who = session.customer_details?.email || session.customer_email || 'unknown email';
+        await sendEmail(
+          env,
+          env.OWNER_EMAIL || 'memberebma@gmail.com',
+          `New sale: ${session.metadata?.offerId || 'plan'} for ${session.metadata?.business || who}`,
+          `<p>A ${escapeHtml(source)} customer just paid.</p><p>Plan: <b>${escapeHtml(session.metadata?.offerId || '')}</b><br>Business: ${escapeHtml(session.metadata?.business || '')}<br>Email: ${escapeHtml(who)}<br>Amount: $${((session.amount_total || 0) / 100).toFixed(2)}</p><p>Stripe customer: ${escapeHtml(session.customer || '')}</p>`
+        );
       } else if (session.mode === 'subscription') {
         const blink = serverDb(env);
         await upsertSubscriber(blink, {
@@ -425,7 +465,7 @@ stripeApp.post('/webhook', async (c) => {
     return c.json({ received: true });
   } catch (err: any) {
     console.error('Webhook processing error:', err);
-    return c.json({ received: true, processingError: err.message });
+    return c.json({ error: err?.message || 'Webhook processing failed' }, 500);
   }
 });
 

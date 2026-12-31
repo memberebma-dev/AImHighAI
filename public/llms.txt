@@ -1,38 +1,46 @@
-# AImHighAI
+# AImHighAI.io
 
-> AImHighAI is an AI lead generation and outreach platform for agencies and marketers who sell to local service businesses. It finds businesses on Google Maps, scores the gaps in their online presence, matches each to the paid offer it is most likely to buy, writes personalized outreach, and bills one-time and monthly plans through Stripe.
+> AImHighAI.io helps local-service agencies and freelancers find businesses on Google Maps with visible revenue leaks, score the gaps, match each prospect to one clear offer, approve plain-English outreach before anything sends, and bill through Stripe once a prospect says yes. Local service owners can also run a free 30-second Lead Leak Audit directly.
 
-## How it works
+## Two audiences, one source of truth
 
-1. The user picks a niche and a city (for example "plumbers in Hattiesburg, MS").
-2. AImHighAI searches Google Maps and returns real businesses with phone number, website, rating, review count and opening hours, skipping businesses already in the pipeline.
-3. Each lead is scored 0–99 on real gaps: no website, a free page-builder site, few reviews, a low rating, or no phone.
-4. Each lead is matched to one offer:
-   - No website or a free site → website build ($497 setup + $49/month care)
-   - Real site but under 20 reviews or under 4 stars → review growth plan ($197/month)
-   - Healthy reviews and 24-hour service → missed-call text-back ($197/month)
-   - 50+ reviews and a solid rating → Google profile and local SEO management ($497/month)
-   Prices are editable.
-5. AI writes outreach that cites the lead's own details. Nothing is sent until the user marks the lead verified.
-6. When a lead agrees, AImHighAI bills a Stripe invoice or starts a monthly Stripe subscription, with any setup fee on the first invoice.
+### 1. For Agencies & Freelancers (Primary Platform)
+Built for solo consultants, agencies, and marketers who sell websites, review growth, missed-call text-back, or local SEO to plumbers, HVAC technicians, electricians, roofers, dentists, and other local service businesses.
 
-## Also included
+1. Pick a niche and city (for example, "plumbers in Hattiesburg, MS").
+2. Pull real businesses from Google Maps with phone number, website, rating, review count, and opening hours — skipping businesses already in your pipeline.
+3. Score every lead (0–99) on verifiable gaps: missing or free-builder website, thin reviews, low rating, or 24-hour coverage without call capture.
+4. Match each prospect to one concrete offer:
+   - Missing or free website -> Website + monthly care ($497 setup + $49/month)
+   - Working site but under 20 reviews or under 4.0 stars -> Review growth ($197/month)
+   - Healthy reviews with 24-hour or emergency coverage -> Missed-call text-back ($197/month)
+   - 50+ reviews and solid rating -> Google Business Profile & local SEO ($497/month)
+   All offer prices are editable inside your pipeline.
+5. Draft outreach citing the prospect's real Maps details. Nothing sends automatically: every new lead starts unverified and is held until you review and approve it.
+6. Bill after "yes": one-time setup offers send a Stripe invoice; monthly offers start a Stripe subscription billed by emailed invoice with any setup fee on the first invoice.
 
-- Intent discovery: finds public posts where people ask for help with a problem the user's offer solves, and turns them into warm leads with the original context.
-- Free preview websites and audit reports generated for each lead.
-- Affiliate referral tracking.
+### 2. For Local Service Business Owners (Direct Tools & Done-For-You Fixes)
+Local owners who want to see where their own shop loses calls can run the free 30-second Lead Leak Audit (no card, no contract) or plug their numbers into the Missed Call Cost Calculator. Owners who want help fixing the top leak can start any of the four monthly or setup plans directly through Stripe Checkout.
 
-## Who it is for
+## Billing & Cancellation
+- All prices are shown upfront before checkout.
+- No long-term contracts on monthly plans.
+- Cancel anytime from Settings -> Manage Billing (Stripe Customer Portal) or by emailing amber@aimhighai.io. Cancellation stops future renewals and takes effect at the end of the current billing period.
 
-Agencies, freelancers and marketers selling websites, reputation management, call handling or local SEO to plumbers, HVAC companies, roofers, lawyers, dentists and other local service businesses.
+## Contact
+- Email: amber@aimhighai.io
+- Website: https://www.aimhighai.io/
+- About: https://www.aimhighai.io/about
+- Contact & Billing Help: https://www.aimhighai.io/contact
 
-## Links
-
-- Home: https://aimhighai.vercel.app/
-- Free Lead Leak Audit for local service businesses: https://aimhighai.vercel.app/free-audit
-- Missed call cost calculator: https://aimhighai.vercel.app/missed-call-calculator
-- Guide, what missed calls cost plumbers: https://aimhighai.vercel.app/guides/plumbers-missed-calls
-- Privacy: https://aimhighai.vercel.app/privacy
-- Terms: https://aimhighai.vercel.app/terms
-- Disclaimers: https://aimhighai.vercel.app/disclaimer
-- Security: https://aimhighai.vercel.app/security
+## Key Pages
+- Home: https://www.aimhighai.io/
+- About AImHighAI.io: https://www.aimhighai.io/about
+- Contact & Support: https://www.aimhighai.io/contact
+- Free Lead Leak Audit (for local service businesses): https://www.aimhighai.io/free-audit
+- Missed Call Cost Calculator: https://www.aimhighai.io/missed-call-calculator
+- Guide: What Missed Calls Cost Plumbers: https://www.aimhighai.io/guides/plumbers-missed-calls
+- Privacy Policy & Opt-Out: https://www.aimhighai.io/privacy
+- Terms of Service: https://www.aimhighai.io/terms
+- Disclaimers: https://www.aimhighai.io/disclaimer
+- Security & Vulnerability Disclosure: https://www.aimhighai.io/security

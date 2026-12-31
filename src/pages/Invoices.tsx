@@ -27,6 +27,7 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import { useStartAgent, useAgentRuns } from '@/store/pipeline-store'
+import { Invoice } from '@/types/pipeline'
 import { toast } from 'sonner'
 
 export function InvoicesPage() {
@@ -35,7 +36,7 @@ export function InvoicesPage() {
   const { data: stats } = usePipelineStats()
   const { data: agentRuns } = useAgentRuns()
   const startAgent = useStartAgent()
-  const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
 
   const isInvoicingRunning = agentRuns?.some(run => run.agentName === 'Invoicing' && run.status === 'running')
@@ -49,8 +50,25 @@ export function InvoicesPage() {
     }
   }
 
-  const getLeadName = (leadId: string) => {
-    return leads?.find(l => l.id === leadId)?.companyName || 'Unknown Lead'
+  const getLead = (leadId?: string) => {
+    if (!leadId) return undefined
+    return leads?.find(l => l.id === leadId)
+  }
+
+  const getLeadName = (leadId?: string) => {
+    return getLead(leadId)?.companyName || 'Unknown Lead'
+  }
+
+  const getOfferLabel = (inv: Invoice) => {
+    const lead = getLead(inv.leadId)
+    const offerName = lead?.offerName || 'AImHighAI Service Plan'
+    if (inv.monthlyAmount && Number(inv.monthlyAmount) > 0) {
+      return `${offerName} ($${Number(inv.monthlyAmount).toLocaleString()}/mo subscription)`
+    }
+    if (inv.stripeSubscriptionId) {
+      return `${offerName} (recurring subscription)`
+    }
+    return `${offerName} (one-time invoice)`
   }
 
   const getStatusBadge = (status: string) => {
@@ -197,7 +215,12 @@ export function InvoicesPage() {
                 
                 <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
                   <p className="text-[10px] font-bold text-slate-500 uppercase mb-2">Service Package</p>
-                  <p className="text-sm text-slate-300 font-medium">Digital Agency Growth Package (one-time invoice)</p>
+                  <p className="text-sm text-slate-300 font-medium">{getOfferLabel(selectedInvoice)}</p>
+                  {selectedInvoice.stripeSubscriptionId && (
+                    <p className="text-xs text-slate-500 font-mono mt-1">
+                      Subscription: {selectedInvoice.stripeSubscriptionId}
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

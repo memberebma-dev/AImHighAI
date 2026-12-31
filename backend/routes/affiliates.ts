@@ -82,9 +82,8 @@ affiliatesApp.delete("/:id", async (c) => {
 
 /**
  * Records a conversion against an affiliate's referral code and credits their commission.
- * Shared by the public /track endpoint and the Stripe invoice.paid webhook, so a real
- * payment automatically credits the affiliate who's referralCode is stored on the lead —
- * no manual /track call needed once a lead is tagged with a referralCode.
+ * Called server-side by the Stripe invoice.paid webhook (and owner-authenticated /track),
+ * so a real payment automatically credits the affiliate whose referralCode is stored on the lead.
  */
 export async function trackAffiliateConversion(
   blink: any,
@@ -114,10 +113,17 @@ export async function trackAffiliateConversion(
   return { success: true, commissionAmount };
 }
 
-// Intentionally public/unauthenticated — fired by anonymous visitors landing via an
-// affiliate referral link, not by a logged-in AImHighAI user.
+// Owner-only: real payment conversions are credited server-side in backend/stripe.ts
+// via trackAffiliateConversion(). Public HTTP callers must never be allowed to mint
+// arbitrary affiliate commissions.
 affiliatesApp.post("/track", async (c) => {
-  const env = c.env as Record<string, string>;
+  const env = (c.env || {}) as Record<string, string>;
+  try {
+    await requireOwner(env, c.req.header("Authorization") || null);
+  } catch (e: any) {
+    const status = /^Unauthorized/i.test(e?.message || "") ? 401 : 403;
+    return c.json({ error: e.message }, status);
+  }
   const blink = serverDb(env);
   try {
     const body = await c.req.json();

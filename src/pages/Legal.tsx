@@ -1,33 +1,51 @@
-import { Shield, Lock, Scale } from 'lucide-react'
+import { Shield, Scale } from 'lucide-react'
 
 export function PrivacyPolicy() {
   return (
-    <div className="max-w-3xl mx-auto py-12 px-6 bg-slate-950 text-slate-300">
-      <div className="flex items-center gap-3 mb-8 text-teal-400">
+    <div className="max-w-3xl mx-auto py-12 px-6 bg-[#07080A] text-zinc-300">
+      <div className="flex items-center gap-3 mb-8 text-[#EF4444]">
         <Shield className="w-8 h-8" />
-        <h1 className="text-3xl font-bold text-white italic">Privacy Policy</h1>
+        <h1 className="text-3xl font-bold text-white tracking-tight">Privacy Policy</h1>
       </div>
-      
-      <div className="space-y-6">
+
+      <div className="space-y-6 text-sm leading-relaxed">
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">1. Data Collection</h2>
-          <p>AImHighAI collects business information including company name, website, and contact details for the purpose of autonomous acquisition orchestration. We prioritize data minimization and only collect what is necessary for agency growth automation.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">1. Data Collection</h2>
+          <p>
+            AImHighAI.io (<a href="https://www.aimhighai.io" className="text-[#EF4444] underline">www.aimhighai.io</a>) collects business information including company name, website, and public contact details from directories such as Google Maps, plus account details you provide when signing up. We prioritize data minimization and do not sell personal information.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">2. Autonomous Outreach</h2>
-          <p>Our system performs multi-channel outreach. We ensure all communications include clear opt-out mechanisms. By using this platform, you agree to adhere to CAN-SPAM, GDPR, and CCPA regulations regarding business-to-business engagement.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">2. Approval-Gated Outreach</h2>
+          <p>
+            All outreach communications include clear opt-out instructions. By using AImHighAI.io, you agree to follow CAN-SPAM, TCPA, GDPR, and CCPA rules for business-to-business communications and honor opt-outs promptly.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">3. Lead Sourcing and Verification</h2>
-          <p>Leads discovered automatically (via Google Maps or AI-assisted discovery) are sourced from public business directory data and, in the AI-discovery fallback path, may include AI-estimated business details that have not been independently verified for accuracy. These leads are marked "Unverified" and the platform will not send outreach emails or invoices for them automatically.</p>
-          <p className="mt-2">Before any autonomous outreach or invoicing action runs for a lead, a user must explicitly review and "Verify" that lead in the dashboard, confirming there is a legitimate business interest or consent basis for contacting it. This verification step is enforced by the platform, not merely a policy statement — unverified leads are hard-blocked from autonomous outreach and invoicing.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">3. Lead Sourcing and Verification</h2>
+          <p>
+            Leads discovered via Google Maps or automated fallback lookups come from public business listings and may be incomplete. Every new lead starts marked &ldquo;Unverified&rdquo; and is blocked from outreach emails and invoices until you review it.
+          </p>
+          <p className="mt-2">
+            Before any outreach or invoicing action runs for a lead, you must explicitly review and &ldquo;Verify&rdquo; that lead in the dashboard, confirming you have a legitimate basis for contacting it.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">4. Your Rights</h2>
-          <p>You have the right to access, correct, or delete your data at any time. Contact our support for data removal requests.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">4. Your Rights &amp; Contact</h2>
+          <p>
+            You may request access, correction, opt-out, or deletion of your data at any time by emailing{' '}
+            <a href="mailto:amber@aimhighai.io" className="text-[#EF4444] underline">
+              amber@aimhighai.io
+            </a>{' '}
+            or reviewing our full public policy at{' '}
+            <a href="/privacy" className="text-[#EF4444] underline">
+              www.aimhighai.io/privacy
+            </a>
+            .
+          </p>
         </section>
       </div>
     </div>
@@ -36,31 +54,51 @@ export function PrivacyPolicy() {
 
 export function TermsConditions() {
   return (
-    <div className="max-w-3xl mx-auto py-12 px-6 bg-slate-950 text-slate-300">
-      <div className="flex items-center gap-3 mb-8 text-teal-400">
+    <div className="max-w-3xl mx-auto py-12 px-6 bg-[#07080A] text-zinc-300">
+      <div className="flex items-center gap-3 mb-8 text-[#EF4444]">
         <Scale className="w-8 h-8" />
-        <h1 className="text-3xl font-bold text-white italic">Terms & Conditions</h1>
+        <h1 className="text-3xl font-bold text-white tracking-tight">Terms &amp; Conditions</h1>
       </div>
-      
-      <div className="space-y-6">
+
+      <div className="space-y-6 text-sm leading-relaxed">
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">1. Service Usage</h2>
-          <p>AImHighAI provides an autonomous acquisition and passive revenue engine. You are responsible for the legality of the niche and leads you target using our automation tools.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">1. Service Usage</h2>
+          <p>
+            AImHighAI.io provides lead discovery, gap scoring, offer matching, approval-gated outreach, and Stripe invoicing tools for local-service agencies and businesses. You are responsible for the legality of the markets and leads you contact.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">2. Passive Revenue</h2>
-          <p>Passive revenue metrics displayed are estimates based on Stripe invoice statuses. Final revenue realization depends on successful payment collection through your connected Stripe account.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">2. Billing &amp; Cancellation</h2>
+          <p>
+            Revenue metrics displayed in your dashboard reflect Stripe invoice statuses. One-time setup fees are billed via Stripe invoice; monthly plans renew each period until cancelled. You can cancel anytime via <strong>Settings &rarr; Manage Billing</strong> (Stripe Customer Portal) or by emailing{' '}
+            <a href="mailto:amber@aimhighai.io" className="text-[#EF4444] underline">
+              amber@aimhighai.io
+            </a>
+            . Cancellation stops future renewals and takes effect at the end of the current period.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">3. Compliance</h2>
-          <p>Users must comply with all local and international laws regarding automated outreach and digital marketing. AImHighAI is not liable for misuse of automated sequences.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">3. Compliance</h2>
+          <p>
+            Users must review drafted outreach before sending and comply with all applicable anti-spam, privacy, and local marketing regulations. AImHighAI.io is not liable for misuse of outreach sequences.
+          </p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-white mb-3">4. Asset Ownership</h2>
-          <p>Assets generated (audits, websites) remain under your management within the platform. Upon lead "dead" status, the system may repurpose these assets for other prospects.</p>
+          <h2 className="text-lg font-semibold text-white mb-2">4. Asset Ownership &amp; Contact</h2>
+          <p>
+            Generated audits and preview pages remain under your management inside your workspace. Full terms are published at{' '}
+            <a href="/terms" className="text-[#EF4444] underline">
+              www.aimhighai.io/terms
+            </a>
+            , and questions can be sent to{' '}
+            <a href="mailto:amber@aimhighai.io" className="text-[#EF4444] underline">
+              amber@aimhighai.io
+            </a>
+            .
+          </p>
         </section>
       </div>
     </div>

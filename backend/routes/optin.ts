@@ -5,8 +5,75 @@ import { runAudit, auditHtml, type AuditReport } from "../lib/audit.js";
 import { sendEmail, SITE_URL } from "../lib/email.js";
 
 // Public endpoint behind the lead magnets (free audit, calculator, guide).
-// No auth by design; abuse is limited by the honeypot, strict validation and size caps.
+// No auth by design; abuse is limited by the sliding-window IP rate limiter,
+// honeypot, strict validation and size caps.
 export const optinApp = new Hono();
+
+export const OPTIN_RATE_LIMIT_MAX = 10;
+export const OPTIN_RATE_LIMIT_WINDOW_MS = 60_000;
+
+const rateLimitHits = new Map<string, number[]>();
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+}
+
+export function extractClientIp(getHeader: (name: string) => string | undefined | null): string {
+  const xff = getHeader("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = getHeader("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const cfIp = getHeader("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  return "unknown";
+}
+
+export function checkOptinRateLimit(
+  ip: string,
+  opts?: { now?: number; maxRequests?: number; windowMs?: number }
+): RateLimitResult {
+  const now = opts?.now ?? Date.now();
+  const max = opts?.maxRequests ?? OPTIN_RATE_LIMIT_MAX;
+  const windowMs = opts?.windowMs ?? OPTIN_RATE_LIMIT_WINDOW_MS;
+  const cutoff = now - windowMs;
+
+  if (rateLimitHits.size > 1000) {
+    for (const [key, timestamps] of rateLimitHits) {
+      const active = timestamps.filter((t) => t > cutoff);
+      if (active.length === 0) rateLimitHits.delete(key);
+      else rateLimitHits.set(key, active);
+    }
+  }
+
+  const recent = (rateLimitHits.get(ip) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= max) {
+    rateLimitHits.set(ip, recent);
+    const oldest = recent[0];
+    const retryAfterMs = Math.max(1000, oldest + windowMs - now);
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+    };
+  }
+
+  recent.push(now);
+  rateLimitHits.set(ip, recent);
+  return {
+    allowed: true,
+    remaining: Math.max(0, max - recent.length),
+    retryAfterSeconds: 0,
+  };
+}
+
+export function resetOptinRateLimit(): void {
+  rateLimitHits.clear();
+}
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]!));
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -26,7 +93,16 @@ function calculatorHtml(d: Record<string, unknown>): string {
 }
 
 optinApp.post("/", async (c) => {
-  const env = c.env as Record<string, string>;
+  const env = (c.env || {}) as Record<string, string>;
+  const maxRequests = Number(env.OPTIN_RATE_LIMIT_MAX) > 0 ? Number(env.OPTIN_RATE_LIMIT_MAX) : OPTIN_RATE_LIMIT_MAX;
+  const windowMs = Number(env.OPTIN_RATE_LIMIT_WINDOW_MS) > 0 ? Number(env.OPTIN_RATE_LIMIT_WINDOW_MS) : OPTIN_RATE_LIMIT_WINDOW_MS;
+  const ip = extractClientIp((name) => c.req.header(name));
+  const rateLimit = checkOptinRateLimit(ip, { maxRequests, windowMs });
+  if (!rateLimit.allowed) {
+    c.header("Retry-After", String(rateLimit.retryAfterSeconds));
+    return c.json({ error: "Too many requests. Please wait a minute and try again." }, 429);
+  }
+
   const len = Number(c.req.header("content-length") || 0);
   if (len > 8_000) return c.json({ error: "Request too large." }, 413);
 

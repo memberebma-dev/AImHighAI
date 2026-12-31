@@ -40,6 +40,7 @@ export const SUGGESTED_NICHES = [
 ]
 
 export const REGION_OPTIONS = [
+  'Hattiesburg, MS',
   'Southern California',
   'Northern California',
   'Alaska',

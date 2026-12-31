@@ -1,18 +1,22 @@
 # AImHighAI security SOP
 
-Plain-language runbook. Owner: Aamber. Review every 3 months.
+Plain-language runbook. Owner: Aamber (`amber@aimhighai.io`). Review every 3 months.
 
 ## Daily / weekly habits
 - **Never paste keys into chat, docs, screenshots or code.** Keys live only in Vercel → Settings → Environment Variables, marked Sensitive.
-- Weekly: open https://aimhighai.vercel.app/api/health. Every line should say `ok: true`.
+- Weekly: open https://www.aimhighai.io/api/health. Every line should say `ok: true`.
 - Weekly: Supabase → Advisors (Security + Performance). Fix anything red.
 - Turn on 2-step login (authenticator app, not SMS) for: GitHub, Vercel, Supabase, Stripe, Resend, Google, Cloudflare, Treg, OpenAI, Groq.
 
 ## What's already in place
-- HTTPS + HSTS, clickjacking and sniffing blocked (`vercel.json` headers).
+- HTTPS + HSTS, clickjacking and sniffing blocked (`vercel.json` headers) on `www.aimhighai.io`.
+- Business email: `amber@aimhighai.io` is the official business inbox for customer support, legal notices, and security disclosures.
 - Row-level security on every table; `optins` has no public policy (server-only).
 - Keys trimmed and read server-side only; `/api/health` never returns secret values.
-- Public opt-in form: honeypot, strict validation, 8 KB size cap.
+- Public opt-in form (`/api/optin`): in-app sliding-window IP rate limiter (default 10 requests / 60s per IP via `x-forwarded-for` / `x-real-ip`, returning HTTP `429` with `Retry-After`), honeypot, strict validation, and 8 KB size cap to protect metered Treg Google Maps credits.
+- Affiliate commission tracking (`POST /api/affiliates/track`): locked behind platform-owner authentication (`requireOwner`); real payment conversions are credited server-side in `backend/stripe.ts` via `trackAffiliateConversion`.
+- Email webhook verification (`/api/webhooks/email/resend` and `/api/webhooks/email/sendgrid`): Resend verifies Svix HMAC-SHA256 signatures (`svix-id`, `svix-timestamp`, `svix-signature`) with a 5-minute replay tolerance using `RESEND_WEBHOOK_SECRET`; SendGrid verifies ECDSA/HMAC signatures (`x-twilio-email-event-webhook-signature`) or Bearer secret using `SENDGRID_WEBHOOK_SECRET`. Both fail closed with HTTP `503` in production if unconfigured and return `401` on invalid signatures.
+- Consistent tier gating enforced on both backend (`/api/analytics`, `/api/orchestrator`, `/api/smart-followup`) and frontend (Sidebar including Audits, Leads actions, Outreach).
 - `/.well-known/security.txt` and `/security` for vulnerability reports.
 
 ## If you think you've been hacked (incident steps)
@@ -25,9 +29,11 @@ Plain-language runbook. Owner: Aamber. Review every 3 months.
 7. **Write it down:** date, what happened, what you changed. Keep it in this folder as `incident-YYYY-MM-DD.md`.
 
 ## Keys that have been exposed and must be rolled
-The keys pasted into chat on Nov 2026 (Stripe live secret + restricted, OpenAI, Groq, SendGrid, Resend, Treg) should all be rolled once, then updated in Vercel.
+- **Nov 2026 chat exposure:** The keys pasted into chat on Nov 2026 (Stripe live secret + restricted, OpenAI, Groq, SendGrid, Resend, Treg) should all be rolled once, then updated in Vercel.
+- **Dec 31 Grok public share link exposure:** Revoke/delete the Dec 31 Grok public share link and rotate any secrets, API keys, webhook signing secrets, or private credentials referenced in that shared thread, then update Vercel Environment Variables and redeploy `www.aimhighai.io`.
 
 ## Still to do
-- Add Vercel Firewall rate limit on `/api/optin` (Vercel → Firewall → Add rule: path `/api/optin`, 10 requests / minute / IP).
-- Set up a business inbox (needs a domain you own first — only aimhighai.vercel.app exists today) and swap it in for the personal email on the legal pages.
+- Add Vercel Firewall edge rate limit on `/api/optin` as defense-in-depth alongside the in-app rate limiter (Vercel → Firewall → Add rule: path `/api/optin`, 10 requests / minute / IP).
+- Configure `RESEND_WEBHOOK_SECRET` and `SENDGRID_WEBHOOK_SECRET` in Vercel production environment variables (endpoints fail closed with `503` until set).
+- Verify SPF/DKIM/DMARC records for `amber@aimhighai.io` on `www.aimhighai.io` and confirm all legal/public pages reference `amber@aimhighai.io` instead of any personal address.
 - Have a lawyer review the Privacy Policy and Terms before heavy paid traffic.
