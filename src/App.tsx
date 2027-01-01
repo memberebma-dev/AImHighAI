@@ -13,6 +13,7 @@ import { PrivacyPolicy, TermsConditions } from '@/pages/Legal'
 import { AnalyticsPage } from '@/pages/Analytics'
 import { AffiliatesPage } from '@/pages/Affiliates'
 import { InvoiceRemindersPage } from '@/pages/InvoiceReminders'
+import { OptinsPage } from '@/pages/Optins'
 import { useBlinkAuth } from '@/lib/auth-context'
 import { LoginForm, SetNewPassword } from '@/components/auth/LoginForm'
 import { Landing } from '@/pages/Landing'
@@ -32,6 +33,7 @@ import { isPlatformOwner } from '@/lib/auth'
 type PipelineView =
   | 'dashboard'
   | 'leads'
+  | 'optins'
   | 'scores'
   | 'assets'
   | 'outreach'
@@ -170,6 +172,7 @@ function App() {
     switch (activeView) {
       case 'dashboard': return <PipelineDashboard onNavigate={handleNavigate} />
       case 'leads': return <LeadsPage />
+      case 'optins': return <OptinsPage />
       case 'scores': return <ScoresPage />
       case 'assets': return <AssetsPage />
       case 'outreach': return <OutreachPage />

@@ -1,0 +1,160 @@
+{
+  "project": "aimhighai-channel-ops",
+  "owner": "amber@aimhighai.io",
+  "canonicalDomain": "https://www.aimhighai.io",
+  "execution": {
+    "maxIterations": 6,
+    "maxToolCallsPerRun": 8,
+    "maxRunDurationSeconds": 150,
+    "allowConcurrentRuns": false,
+    "retryOnToolError": 0,
+    "haltOnInvalidState": true
+  },
+  "budget": {
+    "dailyBudgetUsd": 1.5,
+    "dailyTokenLimit": 120000,
+    "maxSynthesisCallsPerRun": 1,
+    "onBudgetExceeded": "halt_and_notify",
+    "resetTimezone": "America/Chicago"
+  },
+  "models": {
+    "defaultRouter": {
+      "provider": "openrouter",
+      "model": "openai/gpt-4o-mini",
+      "maxOutputTokens": 900,
+      "temperature": 0.3,
+      "useFor": [
+        "read_state",
+        "dedupe_check",
+        "utm_formatting",
+        "channel_rule_audit",
+        "json_state_write",
+        "telegram_summary"
+      ]
+    },
+    "synthesis": {
+      "provider": "openrouter",
+      "model": "anthropic/claude-sonnet-4",
+      "maxOutputTokens": 1100,
+      "temperature": 0.45,
+      "useFor": [
+        "final_copy_polish"
+      ]
+    },
+    "apiKeyEnv": "OPENROUTER_API_KEY"
+  },
+  "state": {
+    "cursorFile": "./state/openclaw_channel_cursor.json",
+    "draftsDir": "./drafts",
+    "atomicWrite": true,
+    "dedupeWindowDays": 30,
+    "advanceCursorOnSuccessOnly": true
+  },
+  "mcp": {
+    "bridgeCommand": "openclaw mcp",
+    "servers": {
+      "filesystem": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "./state",
+          "./drafts"
+        ],
+        "readOnly": false
+      },
+      "github_readonly": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-github"
+        ],
+        "env": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_READONLY_TOKEN}"
+        },
+        "allowedRepos": [
+          "memberebma-dev/AImHighAI"
+        ],
+        "readOnly": true,
+        "deniedTools": [
+          "push_files",
+          "create_or_update_file",
+          "create_pull_request",
+          "merge_pull_request",
+          "delete_file"
+        ]
+      }
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "enabled": true,
+      "botTokenEnv": "TELEGRAM_BOT_TOKEN",
+      "chatIdEnv": "FOUNDER_TELEGRAM_CHAT_ID",
+      "notifyOnDraftReady": true,
+      "notifyOnBudgetCap": true,
+      "notifyOnHealthFailure": true
+    }
+  },
+  "networkGuardrails": {
+    "timeoutSeconds": 8,
+    "maxRetries": 0,
+    "allowedEndpoints": [
+      "https://www.aimhighai.io/api/health",
+      "https://www.aimhighai.io/api/analytics/event"
+    ],
+    "blockedUrlPatterns": [
+      "*/api/optin*",
+      "*/api/stripe/*",
+      "*/api/orchestrator*",
+      "*/api/smart-followup*",
+      "*/api/cron/*"
+    ]
+  },
+  "channelPolicies": {
+    "pinterest": {
+      "maxPinsPerWeek": 8,
+      "maxPinsPerRun": 2,
+      "requireVerticalAssetBrief": true,
+      "assetDimensions": "1000x1500",
+      "linksAllowed": true,
+      "requireHumanApproval": true
+    },
+    "quora": {
+      "maxDraftsPerRun": 1,
+      "requireFullHelpfulAnswer": true,
+      "linkPlacement": "bottom_only",
+      "linkLeadIn": "I wrote more on this here",
+      "requireHumanApproval": true
+    },
+    "reddit": {
+      "maxDraftsPerRun": 1,
+      "defaultIncludeLink": false,
+      "linkOnlyWhenExplicitlyRequested": true,
+      "requireSubredditRuleCheck": true,
+      "requireHumanApproval": true
+    },
+    "youtube": {
+      "maxDraftsPerRun": 1,
+      "allowLinksInComments": false,
+      "profileLink": "https://www.aimhighai.io/",
+      "requireHumanApproval": true
+    }
+  },
+  "brandGuardrails": {
+    "bannedWords": [
+      "supercharge",
+      "unleash",
+      "AI-powered",
+      "seamless",
+      "10x",
+      "game-changer",
+      "revolutionize",
+      "skyrocket",
+      "crush it",
+      "leverage"
+    ],
+    "utmSource": "openclaw",
+    "banLinkShorteners": true
+  }
+}
