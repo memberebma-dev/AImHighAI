@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import Stripe from "stripe";
-import { serverDb, supabaseSecretKey } from "../lib/db.js";
+import { serverDb, supabaseSecretKey, supabaseUrl } from "../lib/db.js";
 
 /**
  * Public status check: says whether each integration's key is present and
@@ -18,7 +18,7 @@ app.get("/", async (c) => {
   const env = c.env;
   const checks: Record<string, Check> = {};
 
-  checks.supabase = { configured: !!(env.SUPABASE_URL && supabaseSecretKey(env)), ok: null };
+  checks.supabase = { configured: !!(supabaseUrl(env) && supabaseSecretKey(env)), ok: null };
   if (checks.supabase.configured) {
     try {
       const { sb } = serverDb(env);

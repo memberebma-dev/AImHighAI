@@ -126,6 +126,18 @@ app.route("/webhooks/email", emailWebhookApp);
 app.route("/preview", previewApp);
 
 app.route("/stripe", stripeApp);
+app.post("/webhooks/stripe", (c) => {
+  const url = new URL(c.req.url);
+  url.pathname = "/webhook";
+  const forwarded = new Request(url.toString(), {
+    method: c.req.method,
+    headers: c.req.raw.headers,
+    body: c.req.raw.body,
+    // @ts-expect-error duplex required by Node/Undici when forwarding request streams
+    duplex: "half",
+  });
+  return stripeApp.fetch(forwarded, c.env);
+});
 app.route("/health", healthApp);
 app.route("/optin", optinApp);
 app.route("/optins", optinsAdminApp);

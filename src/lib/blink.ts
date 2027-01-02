@@ -7,10 +7,14 @@ import { makeDb } from '../../shared/dbAdapter'
  * Browser access uses the publishable key + the user's session, so Postgres
  * RLS limits every query to the signed-in user's own rows.
  */
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
+const env = import.meta.env as Record<string, string | undefined>
+const url = env.NEXT_PUBLIC_SUPABASE_URL || env.VITE_SUPABASE_URL
+const key =
+  env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  env.VITE_SUPABASE_PUBLISHABLE_KEY
 if (!url || !key) {
-  throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY must be set')
+  throw new Error('Supabase URL and publishable/anon key must be set (VITE_SUPABASE_* or NEXT_PUBLIC_SUPABASE_*)')
 }
 
 export const supabase = createClient(url, key)
