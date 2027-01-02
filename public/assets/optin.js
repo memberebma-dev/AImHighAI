@@ -23,9 +23,9 @@
       (o.setupPrice ? "$" + o.setupPrice + " setup + " : "") + "$" + o.monthlyPrice + "/mo. " + esc(o.pitch) + '.</p>' +
       '<button type="button" class="btn" id="buy-offer">Get this set up →</button>' +
       '<p class="mute" style="font-size:13px;margin-top:8px">Secure checkout by Stripe. Cancel anytime.</p></div>' : "";
-    var mailto = o ? "mailto:memberebma@gmail.com?subject=" + encodeURIComponent("Set up " + o.name + " for " + r.business) : "";
+    var mailto = o ? "mailto:amber@aimhighai.io?subject=" + encodeURIComponent("Set up " + o.name + " for " + r.business) : "";
     var today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-    el.innerHTML = '<p class="print-only mute">AImHighAI · Lead Leak Audit · ' + esc(r.city || "") + " · " + today + ' · aimhighai.vercel.app</p>' +
+    el.innerHTML = '<p class="print-only mute">AImHighAI · Lead Leak Audit · ' + esc(r.city || "") + " · " + today + ' · www.aimhighai.io</p>' +
       '<p class="no-print"><button type="button" class="btn" id="print-report">⬇ Save as PDF / Print</button></p>' +
       '<h2>' + esc(r.business) + ': <span class="big">' + r.score + '</span>/100</h2>' +
       (r.found ? "" : "<p>We searched Google Maps and couldn't find you. That's the biggest leak of all.</p>") +

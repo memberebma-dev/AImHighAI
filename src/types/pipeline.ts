@@ -79,6 +79,8 @@ export interface Invoice {
   userId?: string
   leadId: string
   stripeInvoiceId?: string
+  stripeSubscriptionId?: string | null
+  monthlyAmount?: number | null
   amount: number
   status: 'draft' | 'open' | 'paid' | 'uncollectible' | 'void'
   createdAt: string

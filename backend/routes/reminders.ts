@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { serverDb } from "../lib/db.js";
-import { sendEmail } from "../lib/email.js";
+import { sendEmail, escapeHtml, getSiteUrl } from "../lib/email.js";
 import { requireUserId } from "../lib/auth.js";
 
 const remindersApp = new Hono<{ Bindings: Record<string, string> }>();
@@ -15,6 +15,9 @@ remindersApp.post("/run", async (c) => {
   }
   const blink = serverDb(env);
   const hasEmailProvider = !!(env.SENDGRID_API_KEY || env.RESEND_API_KEY);
+  const siteUrl = getSiteUrl(env);
+  const safeSiteUrl = escapeHtml(siteUrl);
+  const safeSiteLabel = escapeHtml(siteUrl.replace(/^https?:\/\//, ""));
 
   try {
     const openInvoices = await blink.db.invoices.list({ where: { userId, status: "open" } }) as any[];
@@ -39,15 +42,21 @@ remindersApp.post("/run", async (c) => {
 
       if (lead?.contactEmail && hasEmailProvider) {
         await blink.db.invoiceReminders.create({ id: reminderId, userId, invoiceId: inv.id, reminderType, status: "pending", escalationLevel: level });
+        const offerName = lead.offerName || "AImHighAI Service Plan";
+        const safeContactName = escapeHtml(lead.contactName || "there");
+        const safeOfferName = escapeHtml(offerName);
+        const safeCompanyName = escapeHtml(lead.companyName || "");
+        const formattedAmount = Number(inv.amount).toLocaleString();
         const subjects: Record<number, string> = {
-          1: `Invoice ready — $${Number(inv.amount).toLocaleString()} | ${lead.companyName}`,
-          2: `Follow-up: Outstanding invoice for ${lead.companyName}`,
-          3: `⚠️ Final Notice: Overdue invoice — action required`,
+          1: `Invoice ready — $${formattedAmount} | ${lead.companyName || offerName}`,
+          2: `Follow-up: Outstanding invoice for ${lead.companyName || offerName}`,
+          3: `Final Notice: Overdue invoice — action required`,
         };
+        const footer = `<hr style="border:none;border-top:1px solid #eee;margin:20px 0"/><p style="color:#888;font-size:12px">— AImHighAI<br/><a href="${safeSiteUrl}" style="color:#0D9488">${safeSiteLabel}</a></p>`;
         const bodies: Record<number, string> = {
-          1: `<p>Hi ${lead.contactName || "there"},</p><p>Your <strong>Digital Agency Growth Package</strong> invoice of <strong>$${Number(inv.amount).toLocaleString()}</strong> is ready.</p>`,
-          2: `<p>Hi ${lead.contactName || "there"},</p><p>Follow-up on your outstanding invoice of <strong>$${Number(inv.amount).toLocaleString()}</strong>. Services on hold pending payment.</p>`,
-          3: `<p>Hi ${lead.contactName || "there"},</p><p><strong>Final Notice:</strong> Invoice of <strong>$${Number(inv.amount).toLocaleString()}</strong> is overdue. Pay within 24h or slot reassigned.</p>`,
+          1: `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6"><p>Hi ${safeContactName},</p><p>Your <strong>${safeOfferName}</strong> invoice${safeCompanyName ? ` for ${safeCompanyName}` : ""} of <strong>$${formattedAmount}</strong> is ready.</p>${footer}</div>`,
+          2: `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6"><p>Hi ${safeContactName},</p><p>Follow-up on your outstanding <strong>${safeOfferName}</strong> invoice of <strong>$${formattedAmount}</strong>. Services are on hold pending payment.</p>${footer}</div>`,
+          3: `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6"><p>Hi ${safeContactName},</p><p><strong>Final Notice:</strong> Your <strong>${safeOfferName}</strong> invoice of <strong>$${formattedAmount}</strong> is overdue. Pay within 24h or your slot will be reassigned.</p>${footer}</div>`,
         };
         const sent = await sendEmail(env, lead.contactEmail, subjects[level] || subjects[1], bodies[level] || bodies[1]);
         await blink.db.invoiceReminders.update(reminderId, { status: sent ? "sent" : "failed", sentAt: new Date().toISOString() });

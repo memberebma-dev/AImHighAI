@@ -1,17 +1,26 @@
-# Search engines, AI answer engines and link previews (Facebook, LinkedIn, Slack) may index the public site.
+# Search engines, AI answer engines, and link previews may index the public site.
+# Content-Signal: search=yes, ai-input=yes, ai-train=no
+
 User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /go/
 
-# AI training crawlers are not allowed; AI search/citation bots above are.
+# Explicitly allow major AI search & answer crawlers on the public site.
+# Content-Signal: search=yes, ai-input=yes, ai-train=no
 User-agent: GPTBot
-Disallow: /
+Allow: /
+Disallow: /api/
+Disallow: /go/
 
 User-agent: ClaudeBot
-Disallow: /
+Allow: /
+Disallow: /api/
+Disallow: /go/
 
 User-agent: Google-Extended
-Disallow: /
+Allow: /
+Disallow: /api/
+Disallow: /go/
 
-Sitemap: https://aimhighai.vercel.app/sitemap.xml
+Sitemap: https://www.aimhighai.io/sitemap.xml

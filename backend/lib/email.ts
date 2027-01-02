@@ -1,15 +1,33 @@
 // Email utilities — SendGrid primary, Resend fallback
+import { getPublicAppUrl } from "./config.js";
 
-/** Public site link used in email footers. */
-export const SITE_URL = (process.env.PUBLIC_APP_URL || "https://aimhighai.vercel.app").replace(/\/$/, "");
-
-/**
- * Sender address. We don't own a domain yet (only aimhighai.vercel.app), so we use
- * Resend's built-in sender, which can only deliver to the Resend account owner's inbox.
- * Once a real domain is verified in Resend, set EMAIL_FROM_ADDRESS (e.g. hello@yourdomain.com).
- */
-const FROM_ADDRESS = process.env.EMAIL_FROM_ADDRESS || "onboarding@resend.dev";
+const DEFAULT_FROM_ADDRESS = "amber@aimhighai.io";
+const RESEND_FALLBACK_FROM = "onboarding@resend.dev";
 const FROM_NAME = "AImHighAI";
+
+/** Resolve the public site URL dynamically per call. */
+export function getSiteUrl(env?: Record<string, string | undefined>): string {
+  return getPublicAppUrl(env);
+}
+
+/** Backwards-compatible static snapshot of the public site URL. */
+export const SITE_URL = getPublicAppUrl();
+
+/** Resolve the sender address dynamically per call (defaults to amber@aimhighai.io). */
+export function getFromAddress(env?: Record<string, string | undefined>): string {
+  const configured = (env?.EMAIL_FROM_ADDRESS ?? process.env.EMAIL_FROM_ADDRESS ?? "").trim();
+  return configured || DEFAULT_FROM_ADDRESS;
+}
+
+/** Escape untrusted text before interpolating it into HTML email templates. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export async function sendEmail(
   env: Record<string, string>,
@@ -20,6 +38,8 @@ export async function sendEmail(
   if (!to) return false;
   const sgKey = env.SENDGRID_API_KEY || "";
   const resendKey = env.RESEND_API_KEY || "";
+  const fromAddress = getFromAddress(env);
+  const hasExplicitFrom = Boolean((env.EMAIL_FROM_ADDRESS ?? process.env.EMAIL_FROM_ADDRESS ?? "").trim());
 
   if (sgKey) {
     try {
@@ -28,7 +48,7 @@ export async function sendEmail(
         headers: { Authorization: `Bearer ${sgKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           personalizations: [{ to: [{ email: to }] }],
-          from: { email: FROM_ADDRESS, name: FROM_NAME },
+          from: { email: fromAddress, name: FROM_NAME },
           subject,
           content: [{ type: "text/html", value: html }],
         }),
@@ -42,13 +62,25 @@ export async function sendEmail(
 
   if (resendKey) {
     try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: `${FROM_NAME} <${FROM_ADDRESS}>`, to: [to], subject, html }),
-      });
+      const sendViaResend = (from: string) =>
+        fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: `${FROM_NAME} <${from}>`, to: [to], subject, html }),
+        });
+
+      const res = await sendViaResend(fromAddress);
       if (res.ok) return true;
-      console.error("Resend failed:", res.status, await res.text().catch(() => ""));
+      const errText = await res.text().catch(() => "");
+      // If using default custom domain before DNS verification completes in Resend,
+      // fall back cleanly to Resend's built-in onboarding sender.
+      if (!hasExplicitFrom && res.status === 403 && fromAddress !== RESEND_FALLBACK_FROM) {
+        const retryRes = await sendViaResend(RESEND_FALLBACK_FROM);
+        if (retryRes.ok) return true;
+        console.error("Resend fallback failed:", retryRes.status, await retryRes.text().catch(() => ""));
+      } else {
+        console.error("Resend failed:", res.status, errText);
+      }
     } catch (e) {
       console.error("Resend error:", e);
     }
@@ -60,31 +92,27 @@ export async function sendEmail(
 export function buildOutreachEmail(
   contactName: string,
   companyName: string,
-  emailBody: string
+  emailBody: string,
+  env?: Record<string, string | undefined>
 ): string {
-  return `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6">
-  <p>Hi ${contactName || "there"},</p>
-  ${emailBody.split("\n").filter(l => l.trim()).map(p => `<p>${p}</p>`).join("")}
-  <hr style="border:none;border-top:1px solid #eee;margin:20px 0"/>
-  <p style="color:#888;font-size:12px">— AImHighAI Acquisition Engine<br/><a href="${SITE_URL}" style="color:#0D9488">${SITE_URL.replace(/^https?:\/\//, "")}</a></p>
-</div>`;
-}
+  const siteUrl = getSiteUrl(env);
+  const safeName = escapeHtml((contactName || "").trim() || "there");
+  const safeCompany = escapeHtml((companyName || "").trim());
+  const normalizedBody = String(emailBody ?? "").replace(/\r\n?/g, "\n");
+  const paragraphs = normalizedBody
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => `<p>${escapeHtml(block).replace(/\n/g, "<br/>")}</p>`)
+    .join("");
+  const safeSiteUrl = escapeHtml(siteUrl);
+  const safeSiteLabel = escapeHtml(siteUrl.replace(/^https?:\/\//, ""));
+  const companyLine = safeCompany ? `<p style="color:#666;font-size:12px;margin:0 0 12px">Prepared for ${safeCompany}</p>` : "";
 
-export function buildReminderHtml(
-  contactName: string,
-  amount: number,
-  level: number
-): string {
-  const intros: Record<number, string> = {
-    1: `Your invoice for the <strong>Digital Agency Growth Package</strong> ($${amount.toLocaleString()}) is ready.`,
-    2: `A friendly follow-up on your outstanding invoice of <strong>$${amount.toLocaleString()}</strong>. Services are on hold pending payment.`,
-    3: `<strong>Final Notice:</strong> Invoice of <strong>$${amount.toLocaleString()}</strong> is overdue. Pay within 24h or your slot will be reassigned.`,
-  };
   return `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6">
-  <p>Hi ${contactName || "there"},</p>
-  <p>${intros[level] || intros[1]}</p>
-  <p>Questions? Reply to this email — we're here to help.</p>
+  <p>Hi ${safeName},</p>
+  ${companyLine}${paragraphs}
   <hr style="border:none;border-top:1px solid #eee;margin:20px 0"/>
-  <p style="color:#888;font-size:12px">— AImHighAI<br/><a href="${SITE_URL}" style="color:#0D9488">${SITE_URL.replace(/^https?:\/\//, "")}</a></p>
+  <p style="color:#888;font-size:12px">— AImHighAI Acquisition Engine<br/><a href="${safeSiteUrl}" style="color:#0D9488">${safeSiteLabel}</a></p>
 </div>`;
 }

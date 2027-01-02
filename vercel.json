@@ -27,6 +27,10 @@
         {
           "key": "Cross-Origin-Opener-Policy",
           "value": "same-origin-allow-popups"
+        },
+        {
+          "key": "Content-Signal",
+          "value": "search=yes, ai-input=yes, ai-train=no"
         }
       ]
     },
@@ -55,14 +59,38 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api).*)",
-      "destination": "/"
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/sign-in",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/app",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/app/(.*)",
+      "destination": "/index.html"
     }
   ],
   "redirects": [
     {
       "source": "/go/highlevel",
-      "destination": "http://gohighlevel.com/black-friday-2026?fp_ref=11xi9c",
+      "destination": "https://www.gohighlevel.com/?fp_ref=11xi9c",
       "permanent": false
     },
     {

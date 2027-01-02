@@ -1,17 +1,23 @@
 import { Hono } from "hono";
 import { serverDb } from "../lib/db.js";
-import { requireUserId } from "../lib/auth.js";
+import { requireUser } from "../lib/auth.js";
+import { resolveUserEntitlements } from "../stripe.js";
 
 const analyticsApp = new Hono<{ Bindings: Record<string, string> }>();
 
 analyticsApp.get("/", async (c) => {
-  const env = c.env as Record<string, string>;
-  let userId: string;
+  const env = (c.env || {}) as Record<string, string>;
+  let user: { id: string; email: string };
   try {
-    userId = await requireUserId(env, c.req.header("Authorization") || null);
+    user = await requireUser(env, c.req.header("Authorization") || null);
   } catch (e: any) {
     return c.json({ error: e.message }, 401);
   }
+  const entitlements = await resolveUserEntitlements(env, user);
+  if (!entitlements.canRunPipeline || !entitlements.canUseAnalytics) {
+    return c.json({ error: "An active paid plan is required to view pipeline analytics." }, 403);
+  }
+  const userId = user.id;
   const blink = serverDb(env);
 
   try {

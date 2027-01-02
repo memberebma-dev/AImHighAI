@@ -18,6 +18,7 @@ begin
   foreach t in array array['leads','leadScores','generatedAssets','outreachSequences',
     'outreachAnalytics','invoices','invoiceReminders','agentRuns'] loop
     execute format('alter table public.%I alter column "userId" set default (auth.uid())::text', t);
+    execute format('drop policy if exists own_rows on public.%I', t);
     execute format($p$create policy own_rows on public.%I for all to authenticated
       using ("userId" = (select auth.uid())::text)
       with check ("userId" = (select auth.uid())::text)$p$, t);
@@ -37,16 +38,20 @@ begin
   foreach t in array array['leads','leadScores','generatedAssets','outreachSequences',
     'outreachAnalytics','invoices','invoiceReminders','agentRuns','affiliates',
     'affiliateReferrals','subscribers'] loop
+    execute format('drop trigger if exists touch_updated on public.%I', t);
     execute format('create trigger touch_updated before update on public.%I for each row execute function public.touch_updated_at()', t);
   end loop;
 end $$;
 
 -- Owner-only browser reads; writes go through the backend (service role).
-create policy owner_read on "affiliates" for select to authenticated
+drop policy if exists owner_read on public."affiliates";
+create policy owner_read on public."affiliates" for select to authenticated
   using ((select auth.jwt()) ->> 'email' = 'memberebma@gmail.com');
-create policy owner_read on "affiliateReferrals" for select to authenticated
+drop policy if exists owner_read on public."affiliateReferrals";
+create policy owner_read on public."affiliateReferrals" for select to authenticated
   using ((select auth.jwt()) ->> 'email' = 'memberebma@gmail.com');
-create policy own_or_owner_read on "subscribers" for select to authenticated
+drop policy if exists own_or_owner_read on public."subscribers";
+create policy own_or_owner_read on public."subscribers" for select to authenticated
   using ("userId" = (select auth.uid())::text
          or (select auth.jwt()) ->> 'email' = 'memberebma@gmail.com');
 

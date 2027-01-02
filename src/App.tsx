@@ -21,7 +21,7 @@ import { blink } from '@/lib/blink'
 // Paths that show the sign-in screen when logged out (and the dashboard once signed in).
 const APP_PATHS = new Set(['/login', '/sign-in', '/signin', '/dashboard', '/app'])
 import { Button } from '@/components/ui/button'
-import { Loader2, LogOut, Zap, CheckCircle2, ExternalLink, ShieldAlert } from 'lucide-react'
+import { Loader2, LogOut, Zap, CheckCircle2, ExternalLink, ShieldAlert, CreditCard } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { BACKEND_URL, authedFetch } from '@/lib/api'
@@ -203,11 +203,31 @@ function SettingsPage() {
   const { user } = useBlinkAuth()
   const [stripeStatus, setStripeStatus] = useState<'checking' | 'connected' | 'not_connected'>('checking')
   const [stripeError, setStripeError] = useState<string | null>(null)
+  const [openingPortal, setOpeningPortal] = useState(false)
   const startAgent = useStartAgent()
   const { data: agentRuns } = useAgentRuns()
   const { data: entitlements } = useEntitlements()
   const canRunPipeline = entitlements?.canRunPipeline ?? false
   const canUseOutreach = entitlements?.canUseOutreach ?? false
+  const hasSubscription = Boolean(
+    entitlements &&
+    (entitlements.offerId || (entitlements.tier !== 'free' && (entitlements.status === 'active' || entitlements.status === 'trialing')))
+  )
+
+  const handleOpenBillingPortal = async () => {
+    setOpeningPortal(true)
+    try {
+      const res = await authedFetch(`${BACKEND_URL}/stripe/portal`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || 'No Stripe billing account found for your account yet.')
+      }
+      window.location.href = data.url
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not open billing portal.')
+      setOpeningPortal(false)
+    }
+  }
 
   const checkStripeStatus = async () => {
     setStripeStatus('checking')
@@ -315,12 +335,14 @@ function SettingsPage() {
         </div>
 
         {/* Account */}
-        <div className="p-6 rounded-xl bg-slate-900/50 border border-slate-800">
-          <h2 className="text-lg font-semibold text-white mb-4">Account</h2>
-          <div className="flex items-center justify-between">
+        <div className="p-6 rounded-xl bg-slate-900/50 border border-slate-800 space-y-4">
+          <h2 className="text-lg font-semibold text-white">Account</h2>
+          <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium text-white">{user?.email || 'Authenticated User'}</p>
-              <p className="text-xs text-slate-500">Signed in securely with Supabase</p>
+              <p className="text-xs text-slate-500">
+                Signed in securely with Supabase{entitlements?.label ? ` · Plan: ${entitlements.label}` : ''}
+              </p>
             </div>
             <Button
               variant="outline"
@@ -332,6 +354,24 @@ function SettingsPage() {
               Sign Out
             </Button>
           </div>
+          {hasSubscription && (
+            <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-200">Subscription &amp; Billing</p>
+                <p className="text-xs text-slate-500">Update payment method, view invoices, or cancel anytime via Stripe.</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 border-teal-500/40 text-teal-300 hover:bg-teal-500/10"
+                onClick={handleOpenBillingPortal}
+                disabled={openingPortal}
+              >
+                {openingPortal ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
+                Manage Billing &amp; Subscription
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Pipeline Config */}
