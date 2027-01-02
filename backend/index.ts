@@ -13,6 +13,8 @@ import affiliatesApp from "./routes/affiliates.js";
 import remindersApp from "./routes/reminders.js";
 import emailWebhookApp from "./routes/emailWebhook.js";
 import previewApp from "./routes/preview.js";
+import optinsAdminApp from "./routes/optinsAdmin.js";
+import { cronRoutes } from "./routes/cron.js";
 
 const app = new Hono<{ Bindings: Record<string, string> }>();
 app.use("*", cors());
@@ -126,5 +128,7 @@ app.route("/preview", previewApp);
 app.route("/stripe", stripeApp);
 app.route("/health", healthApp);
 app.route("/optin", optinApp);
+app.route("/optins", optinsAdminApp);
+app.route("/cron", cronRoutes);
 
 export default app;

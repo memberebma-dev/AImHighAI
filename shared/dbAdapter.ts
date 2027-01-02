@@ -68,6 +68,7 @@ export function makeTable(sb: SupabaseClient, table: string) {
 const TABLES = [
   "leads", "leadScores", "generatedAssets", "outreachSequences", "outreachAnalytics",
   "invoices", "invoiceReminders", "agentRuns", "affiliates", "affiliateReferrals", "subscribers",
+  "optins", "funnelEvents",
 ] as const;
 
 export type TableName = (typeof TABLES)[number];

@@ -37,42 +37,177 @@
   <main class="wrap">
     <span class="value"><span class="badge-dot" aria-hidden="true"></span> Free calculator</span>
     <h1>What do missed calls cost you?</h1>
-    <p class="lead">Use your own numbers. Nothing is sent anywhere until you ask for the fix plan.</p>
+    <p class="lead">Enter your own shop numbers below. Nothing is sent anywhere until you ask for the fix plan or activate coverage.</p>
 
-    <div class="card card-highlight">
+    <div class="card card-highlight" id="calc-card">
       <div class="grid">
         <div><label>Calls you miss per week<input id="missed" name="missedCallsPerWeek" data-detail type="number" min="0" value="10"></label></div>
         <div><label>Average job value ($)<input id="job" name="avgJob" data-detail type="number" min="0" value="350"></label></div>
         <div><label>% of answered calls that book<input id="close" name="closeRate" data-detail type="number" min="0" max="100" value="40"></label></div>
       </div>
-      <div class="grid" style="margin-top:20px">
-        <div><div class="mute">Estimated leak per month</div><div class="big big-accent" id="mo">$0</div></div>
-        <div><div class="mute">Estimated leak per year</div><div class="big" id="yr">$0</div></div>
+
+      <!-- Step 1: Estimated Monthly Loss -->
+      <div style="background:#07080A;border:1px solid rgba(220,38,38,0.4);border-radius:12px;padding:18px;margin-top:20px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#EF4444">1. Estimated Monthly Leak</div>
+        <div class="grid" style="margin-top:10px">
+          <div>
+            <div class="mute" style="font-size:13px">Leaked revenue per month</div>
+            <div class="big big-accent" id="mo">$0</div>
+          </div>
+          <div>
+            <div class="mute" style="font-size:13px">Leaked revenue per year</div>
+            <div class="big" id="yr">$0</div>
+          </div>
+        </div>
+        <p style="margin:10px 0 0"><small class="src">Math: missed calls/week &times; 4.33 weeks &times; booking rate &times; average job. This assumes missed callers book at your normal answered rate — an upper-end planning ceiling, not a promise.</small></p>
       </div>
-      <p><small class="src">Math: missed calls per week &times; 4.33 weeks &times; booking rate &times; average job. This assumes every missed caller would have booked at your normal rate, which is the upper end. Some callers call back, so treat this as the ceiling, not a promise.</small></p>
+
+      <!-- Step 2: Why Callers Vanish -->
+      <div style="background:#16191F;border:1px solid rgba(220,38,38,0.28);border-radius:12px;padding:16px;margin-top:14px">
+        <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#EF4444;margin-bottom:6px">2. Why Callers Vanish</div>
+        <p style="margin:0;color:#D1D5DB;font-size:15px"><strong style="color:#EF4444">Critical.</strong> When a homeowner has a burst pipe, dead AC, or urgent repair and reaches voicemail, most will not leave a message. They tap back to Google Maps and dial the next shop in under 60 seconds — costing you <strong id="lost-jobs-mo" style="color:#FFFFFF">0</strong> booked jobs and <strong id="mo-inline" style="color:#EF4444">$0</strong>/month in lost money.</p>
+      </div>
+
+      <!-- Step 3: How Missed-Call Text-Back ($197/mo) Fixes It -->
+      <div style="background:#16191F;border:1px solid rgba(16,185,129,0.32);border-radius:12px;padding:16px;margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+          <span style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#10B981">3. How Missed-Call Text-Back ($197/mo) Fixes It</span>
+          <span style="font-size:12px;font-weight:700;color:#10B981" id="breakeven-badge">1 saved job covers the plan</span>
+        </div>
+        <p style="margin:0 0 10px;color:#D1D5DB;font-size:15px" id="breakeven-copy"><strong style="color:#10B981">Note.</strong> Every missed call triggers an instant SMS reply in seconds so the caller texts you their address and problem instead of calling your competitor.</p>
+        <ul style="margin:0;padding-left:18px;color:#9CA3AF;font-size:14px">
+          <li style="margin:4px 0">Fires automatically within seconds whenever you cannot pick up on a job or after hours.</li>
+          <li style="margin:4px 0">Keeps the homeowner in a two-way text thread so you lock in the job between calls.</li>
+          <li style="margin:4px 0">Flat <strong style="color:#FFFFFF">$197/mo</strong> · $0 setup · No contract · Cancel anytime.</li>
+        </ul>
+      </div>
+
+      <!-- Step 4: Direct Checkout / Fix-Plan CTA -->
+      <div class="actions" style="margin-top:18px;align-items:center">
+        <button type="button" class="btn" id="calc-buy-offer">Activate Missed-Call Text-Back ($197/mo) &rarr;</button>
+        <a class="btn btn-secondary" href="#email-fix-plan">Email me this fix plan</a>
+      </div>
+      <p class="mute" style="font-size:13px;margin:10px 0 0">Secure Stripe checkout. We configure your missed-call number within 1 business day.</p>
     </div>
 
-    <div class="card">
-      <h2 style="margin-top:0">Want the fix plan with this number?</h2>
-      <form data-magnet="missed-call-calculator" data-success="Sent! Check your inbox for your plan.">
-        <label>Business name<input name="business"></label>
-        <label>Email<input name="email" type="email" required></label>
+    <div class="card" id="email-fix-plan">
+      <h2 style="margin-top:0">Prefer the written fix plan in your inbox?</h2>
+      <p class="mute" style="margin-top:0;font-size:15px">We will email your exact monthly leak calculation and the 3-step missed-call recovery checklist.</p>
+      <form data-magnet="missed-call-calculator" data-success="Sent! Check your inbox for your custom missed-call fix plan.">
+        <label>Business name<input name="business" id="calc-business"></label>
+        <label>Email<input name="email" id="calc-email" type="email" required></label>
         <input type="hidden" name="missedCallsPerWeek" data-detail>
         <input type="hidden" name="avgJob" data-detail>
         <input type="hidden" name="closeRate" data-detail>
         <div class="hp" aria-hidden="true"><label>Leave this empty<input name="hp_extra" tabindex="-1" autocomplete="new-password"></label></div>
         <label class="check"><input type="checkbox" name="consent" required> I agree AImHighAI.io may email me about this request and related offers. I can unsubscribe any time. See the <a href="/privacy">Privacy Policy</a>.</label>
-        <button class="btn" type="submit">Email me the plan &rarr;</button>
+        <button class="btn" type="submit">Email me the fix plan &rarr;</button>
         <p class="msg" role="status"></p>
       </form>
     </div>
 
-    <script>document.querySelector('form[data-magnet]').addEventListener('submit',function(){['missedCallsPerWeek','avgJob','closeRate'].forEach(function(n){this.querySelector('input[type=hidden][name='+n+']').value=document.querySelector('.card input[name='+n+']').value},this)},true)</script>
     <script>
-      function fmt(n){return n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})}
-      function calc(){var m=+document.getElementById('missed').value||0,j=+document.getElementById('job').value||0,c=(+document.getElementById('close').value||0)/100;
-      var mo=m*4.33*c*j;document.getElementById('mo').textContent=fmt(mo);document.getElementById('yr').textContent=fmt(mo*12);}
-      document.addEventListener('input',calc);document.addEventListener('DOMContentLoaded',calc);
+      document.querySelector('form[data-magnet]').addEventListener('submit', function () {
+        ['missedCallsPerWeek', 'avgJob', 'closeRate'].forEach(function (n) {
+          this.querySelector('input[type=hidden][name=' + n + ']').value = document.querySelector('#calc-card input[name=' + n + ']').value;
+        }, this);
+      }, true);
+    </script>
+    <script>
+      (function () {
+        var PLAN_PRICE = 197;
+        var calcTracked = false;
+
+        function fmt(n) {
+          return Math.round(n).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+        }
+
+        function calc(fromInput) {
+          var m = Math.max(0, +document.getElementById('missed').value || 0);
+          var j = Math.max(0, +document.getElementById('job').value || 0);
+          var c = Math.max(0, Math.min(100, +document.getElementById('close').value || 0)) / 100;
+          var lostJobs = m * 4.33 * c;
+          var mo = lostJobs * j;
+
+          document.getElementById('mo').textContent = fmt(mo);
+          document.getElementById('yr').textContent = fmt(mo * 12);
+          document.getElementById('mo-inline').textContent = fmt(mo);
+          document.getElementById('lost-jobs-mo').textContent = Math.round(lostJobs).toLocaleString('en-US');
+
+          var jobsToBreakEven = j > 0 ? Math.max(1, Math.ceil(PLAN_PRICE / j)) : 1;
+          var netAfterOne = j - PLAN_PRICE;
+          var badge = document.getElementById('breakeven-badge');
+          var copy = document.getElementById('breakeven-copy');
+          if (badge) {
+            badge.textContent = jobsToBreakEven === 1
+              ? '1 saved job covers $197/mo'
+              : jobsToBreakEven + ' saved jobs cover $197/mo';
+          }
+          if (copy) {
+            if (j >= PLAN_PRICE) {
+              copy.innerHTML = '<strong style="color:#10B981">Note.</strong> Recovering just <strong>1 missed job</strong> at ' + fmt(j) + ' pays for Missed-Call Text-Back ($197/mo) with <strong>' + fmt(netAfterOne) + ' left over</strong> — before counting every other call you save that month.';
+            } else if (j > 0) {
+              copy.innerHTML = '<strong style="color:#10B981">Note.</strong> Recovering <strong>' + jobsToBreakEven + ' missed jobs</strong> at ' + fmt(j) + ' covers the full $197/mo plan, while every missed caller receives an instant text in seconds instead of dialing a competitor.';
+            } else {
+              copy.innerHTML = '<strong style="color:#10B981">Note.</strong> Every missed call gets an instant SMS reply in seconds so the caller stays with your shop instead of dialing the next listing on Google.';
+            }
+          }
+
+          if (fromInput && !calcTracked && typeof window.aimTrackFunnel === 'function') {
+            calcTracked = true;
+            window.aimTrackFunnel('calculator_completed', {
+              niche: 'home_services',
+              offerId: 'missed_call',
+              metadata: { missedCallsPerWeek: m, avgJob: j, monthlyLeak: Math.round(mo) }
+            });
+          }
+        }
+
+        document.addEventListener('input', function (e) {
+          if (e.target && (e.target.id === 'missed' || e.target.id === 'job' || e.target.id === 'close')) {
+            calc(true);
+          }
+        });
+        document.addEventListener('DOMContentLoaded', function () { calc(false); });
+
+        var buyBtn = document.getElementById('calc-buy-offer');
+        if (buyBtn) {
+          buyBtn.addEventListener('click', async function () {
+            var business = (document.getElementById('calc-business') || {}).value || '';
+            var email = (document.getElementById('calc-email') || {}).value || '';
+            if (typeof window.aimTrackFunnel === 'function') {
+              window.aimTrackFunnel('offer_cta_clicked', {
+                niche: 'home_services',
+                offerId: 'missed_call',
+                metadata: { placement: 'missed_call_calculator' }
+              });
+              window.aimTrackFunnel('checkout_started', {
+                niche: 'home_services',
+                offerId: 'missed_call'
+              });
+            }
+            buyBtn.disabled = true;
+            buyBtn.innerHTML = '<span class="spin" aria-hidden="true"></span>Opening secure checkout…';
+            try {
+              var res = await fetch('/api/stripe/offer-checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ offerId: 'missed_call', business: business, email: email })
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (res.ok && data.url) {
+                location.href = data.url;
+                return;
+              }
+              throw new Error(data.error || 'unavailable');
+            } catch (_) {
+              location.href = 'mailto:amber@aimhighai.io?subject=' + encodeURIComponent('Activate Missed-Call Text-Back ($197/mo)');
+              buyBtn.disabled = false;
+              buyBtn.textContent = 'Activate Missed-Call Text-Back ($197/mo) →';
+            }
+          });
+        }
+      })();
     </script>
   </main>
 

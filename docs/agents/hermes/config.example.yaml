@@ -1,0 +1,111 @@
+# AImHighAI Hermes Agent Configuration Example
+# Copy to: ~/.hermes/config.yaml
+# Keep all secrets in ~/.hermes/.env (chmod 600) — NEVER paste live keys in this file.
+
+agent:
+  name: "aimhighai-growth-hermes"
+  default_skill: "aimhighai-growth-loop"
+  timezone: "America/Chicago"
+
+  # Cost-controlled model routing: fast/affordable primary model + fallback
+  model:
+    provider: "openrouter"
+    primary: "anthropic/claude-3.5-haiku"
+    synthesis_override: "anthropic/claude-sonnet-4"
+    fallback: "openai/gpt-4o-mini"
+    temperature: 0.4
+    max_output_tokens: 1200
+
+  # Hard anti-loop guardrails so cron ticks never stall or burn quota
+  limits:
+    max_turns_per_run: 8
+    max_tool_calls_per_run: 12
+    max_run_seconds: 180
+    max_concurrent_runs: 1
+    daily_budget_usd: 2.00
+    on_budget_exceeded: "halt_and_notify"
+
+memory:
+  enabled: true
+  state_dir: "${HERMES_WORKSPACE:-/home/ubuntu/aimhighai-ops}/memory"
+  state_file: "${HERMES_WORKSPACE:-/home/ubuntu/aimhighai-ops}/memory/aimhighai_growth_state.json"
+  grok_handoff_file: "${HERMES_WORKSPACE:-/home/ubuntu/aimhighai-ops}/memory/grok_handoff.json"
+  atomic_writes: true
+
+# 1-Tap Founder Approval Gate (Telegram)
+channels:
+  telegram:
+    enabled: true
+    bot_token: "${TELEGRAM_BOT_TOKEN}"
+    allowed_chat_ids:
+      - "${FOUNDER_TELEGRAM_CHAT_ID}"
+    require_approval_before_external_publish: true
+    approval_commands:
+      - "APPROVE"
+      - "REJECT"
+      - "EDIT"
+
+# Scoped MCP Servers (Read-Only Repo + Local Ops Memory + Optional Web Fetch)
+mcp_servers:
+  # Read-only access to AImHighAI docs, playbooks, and sitemap (NEVER push access)
+  github_readonly:
+    command: "npx"
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-github"
+    env:
+      GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_READONLY_TOKEN}"
+    permissions:
+      allowed_repos:
+        - "memberebma-dev/AImHighAI"
+      read_only: true
+      deny_tools:
+        - "push_files"
+        - "create_or_update_file"
+        - "create_pull_request"
+        - "merge_pull_request"
+        - "delete_file"
+
+  # Scoped strictly to Hermes local memory & drafts folder
+  filesystem:
+    command: "npx"
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - "${HERMES_WORKSPACE:-/home/ubuntu/aimhighai-ops}/memory"
+      - "${HERMES_WORKSPACE:-/home/ubuntu/aimhighai-ops}/drafts"
+    permissions:
+      read_only: false
+
+  # Lightweight HTTP fetch for health checks & telemetry only
+  http_safe:
+    enabled: true
+    timeout_seconds: 8
+    max_retries: 0
+    allowlist_urls:
+      - "https://www.aimhighai.io/api/health"
+      - "https://www.aimhighai.io/api/analytics/event"
+      - "https://www.aimhighai.io/sitemap.xml"
+      - "https://www.aimhighai.io/llms.txt"
+    denylist_patterns:
+      - "*/api/optin*"
+      - "*/api/stripe/*"
+      - "*/api/orchestrator*"
+      - "*/api/smart-followup*"
+      - "*/api/cron/*"
+
+  # Optional: Uncomment ONLY if you install Scrapling MCP for reading public competitor/trade pages.
+  # Keep max_pages_per_run <= 2 so scraped HTML never overflows context!
+  # scrapling:
+  #   command: "python3"
+  #   args:
+  #     - "-m"
+  #     - "scrapling.mcp"
+  #   limits:
+  #     max_pages_per_run: 2
+  #     max_chars_per_page: 6000
+
+security:
+  redact_env_values_in_logs: true
+  block_stripe_and_db_keys: true
+  allowed_outbound_email: false

@@ -24,7 +24,8 @@ import {
   Bell,
   Lock,
   ArrowUpRight,
-  Loader2
+  Loader2,
+  Inbox
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -36,6 +37,7 @@ const navItems = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'analytics', label: 'Analytics', icon: TrendingUp },
   { id: 'leads', label: 'Leads', icon: Users },
+  { id: 'optins', label: 'Opt-ins', icon: Inbox },
   { id: 'scores', label: 'Scores', icon: BarChart3 },
   { id: 'assets', label: 'Assets', icon: Sparkles },
   { id: 'outreach', label: 'Outreach', icon: Send },
@@ -57,7 +59,14 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
   const { user } = useBlinkAuth();
   const isOwner = isPlatformOwner(user?.email);
   const visibleNavItems = navItems.filter(item => !item.ownerOnly || isOwner);
-  const isNavLocked = (id: string) => isNavItemLocked(id, entitlements);
+  const isNavLocked = (id: string) =>
+    id === 'optins'
+      ? Boolean(entitlements && !entitlements.canRunPipeline && !isOwner)
+      : isNavItemLocked(id, entitlements);
+  const getLockTitle = (id: string) =>
+    id === 'optins' && isNavLocked(id)
+      ? 'Upgrade to a paid plan to unlock Opt-ins'
+      : getNavLockTooltip(id, entitlements);
   const needsUpgrade = Boolean(entitlements && (!entitlements.canRunPipeline || !entitlements.canUseOutreach));
   const activeLeadCount = leads?.filter(l => l.status !== 'client' && l.status !== 'lost').length ?? 0;
   const isRunning = agentRuns?.some(run => run.status === 'running');
@@ -105,7 +114,7 @@ export function Sidebar({ activeView, onViewChange }: SidebarProps) {
       <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
         {visibleNavItems.map((item) => {
           const locked = isNavLocked(item.id);
-          const lockTooltip = getNavLockTooltip(item.id, entitlements);
+          const lockTooltip = getLockTitle(item.id);
           return (
             <button
               key={item.id}
