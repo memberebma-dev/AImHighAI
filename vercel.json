@@ -102,7 +102,7 @@
   "crons": [
     {
       "path": "/api/cron/pipeline-tick",
-      "schedule": "0 */6 * * *"
+      "schedule": "0 14 * * *"
     }
   ]
 }
